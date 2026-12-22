@@ -22,6 +22,7 @@ cpe-pocket/
 ├── Cargo.toml                  # Rust 依赖与 release 优化配置
 ├── README.md
 ├── config.example.toml         # 配置模板
+├── update.json                 # KernelSU 模块更新清单（workflow 自动更新）
 ├── .github/workflows/release.yml  # 推 v* tag 自动构建并发布 Release
 ├── src/
 │   ├── main.rs                 # HTTP 服务、路由、空闲退出看门狗
@@ -158,6 +159,12 @@ cpe-pocket-<tag>-arm64-magisk.zip
 ```
 
 安装：下载 `cpe-pocket-<tag>-arm64-magisk.zip` → 刷入 → 重启。**KernelSU** 用户优先点模块详情里的 **WebUI**：内置 WebView 加载 `webroot/index.html`，自动 `action.sh --start` 后跳到面板登录页（不拉起外部浏览器）。**Magisk** 用户点 **操作（Action）** → 外部浏览器 → 在登录页输入 CPE 管理密码（密码只在面板进程内存，重启面板后需重输）。
+
+### KernelSU 模块内更新
+
+`magisk-module/module.prop` 里有 `updateJson=https://raw.githubusercontent.com/Cyanix-0721/cpe-pocket/main/update.json`。KernelSU 的模块页会读取它，比较 `versionCode`：有更新的版本时会出现更新按钮，点击后下载 `zipUrl` 里的模块 zip 并直接安装。
+
+`update.json` 每次 Release 后由 workflow 自动写成该 tag 的 `version` / `versionCode` / `zipUrl` / `changelog` 并提交回 main。发新版时记得把 `magisk-module/module.prop` 的 `versionCode` 加 1——只有它决定新旧。
 
 发布：`git tag v0.0.1-alpha && git push origin v0.0.1-alpha`。
 

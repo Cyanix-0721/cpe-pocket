@@ -74,3 +74,28 @@ jobs:
           case "$tag" in *-*) extra="--prerelease" ;; esac
           gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "cpe-pocket $tag" --generate-notes $extra
           gh release upload "$tag" "dist/cpe-pocket-${tag}-arm64-magisk.zip" --clobber
+
+      - name: Update update.json for in-app module updates
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          vc=$(sed -n 's/^versionCode=//p' magisk-module/module.prop | tr -d '\r')
+          cat > update.json <<JSON
+          {
+            "version": "$tag",
+            "versionCode": $vc,
+            "zipUrl": "https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}/cpe-pocket-${tag}-arm64-magisk.zip",
+            "changelog": "https://github.com/${GITHUB_REPOSITORY}/releases/tag/${tag}"
+          }
+          JSON
+          git config user.name "Cyanix-0721"
+          git config user.email "34270450+Cyanix-0721@users.noreply.github.com"
+          git fetch origin main
+          git checkout -B main origin/main
+          git add update.json
+          if git diff --cached --quiet; then
+            echo "update.json unchanged"
+            exit 0
+          fi
+          git commit -m "chore(release): update.json $tag"
+          git push origin HEAD:main
