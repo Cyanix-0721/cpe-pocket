@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>cpe-pocket</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        min-height: 100vh;
+        margin: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: #0b0d12;
+        color: #e6ebf5;
+        font-family:
+          -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+          'Microsoft YaHei', Roboto, sans-serif;
+        line-height: 1.5;
+      }
+      .card {
+        width: 100%;
+        max-width: 380px;
+        padding: 22px;
+        border: 1px solid #222836;
+        border-radius: 14px;
+        background: #141821;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 1.2rem;
+      }
+      p {
+        margin: 6px 0;
+        color: #8b95a8;
+        font-size: 0.86rem;
+      }
+      button {
+        width: 100%;
+        margin-top: 12px;
+        padding: 11px;
+        border: 1px solid #3b82f6;
+        border-radius: 8px;
+        background: #3b82f6;
+        color: #fff;
+        font-size: 0.95rem;
+      }
+      a {
+        color: #60a5fa;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <h1>cpe-pocket</h1>
+      <p id="status">正在启动 cpe-pocket 面板…</p>
+      <p>
+        这是 KernelSU 内置 WebUI：先确保本地服务在跑，再跳到面板登录页。
+        <a id="manual" href="http://127.0.0.1:8088/">手动打开</a>
+      </p>
+      <button id="retry" type="button" hidden>重试</button>
+    </main>
+    <script>
+      (function () {
+        var MODULE_DIR = '/data/adb/modules/cpe_pocket';
+        var ACTION = MODULE_DIR + '/action.sh';
+        var DEFAULT_URL = 'http://127.0.0.1:8088';
+        var statusEl = document.getElementById('status');
+        var retry = document.getElementById('retry');
+
+        function setStatus(s) {
+          statusEl.textContent = s;
+        }
+
+        function ksuExec(cmd) {
+          return new Promise(function (resolve) {
+            if (!window.ksu || typeof window.ksu.exec !== 'function') {
+              resolve({
+                errno: -1,
+                stdout: '',
+                stderr: 'no ksu bridge',
+              });
+              return;
+            }
+            var name =
+              '__cpe_pocket_cb_' +
+              Date.now() +
+              '_' +
+              Math.floor(Math.random() * 100000);
+            window[name] = function (errno, stdout, stderr) {
+              try {
+                delete window[name];
+              } catch (e) {}
+              resolve({
+                errno: Number(errno),
+                stdout: stdout || '',
+                stderr: stderr || '',
+              });
+            };
+            try {
+              window.ksu.exec(cmd, '{}', name);
+            } catch (e) {
+              resolve({ errno: -1, stdout: '', stderr: String(e) });
+            }
+          });
+        }
+
+        function urlFromOutput(out) {
+          var m = /http:\/\/127\.0\.0\.1:\d+/.exec(out || '');
+          return m ? m[0] : DEFAULT_URL;
+        }
+
+        async function go() {
+          retry.hidden = true;
+          setStatus('正在启动 cpe-pocket 面板…');
+          if (!window.ksu || typeof window.ksu.exec !== 'function') {
+            setStatus(
+              '请从 KernelSU 管理器的模块 WebUI 打开此页；普通浏览器请直接用 Action 启动。'
+            );
+            return;
+          }
+          var r = await ksuExec('sh ' + ACTION + ' --start');
+          if (r.errno === 0) {
+            var url = urlFromOutput(r.stdout);
+            setStatus('正在打开 ' + url + ' …');
+            window.location.href = url;
+            return;
+          }
+          setStatus(
+            '启动失败：' + (r.stderr || r.stdout || 'errno ' + r.errno).trim()
+          );
+          retry.hidden = false;
+        }
+
+        retry.addEventListener('click', go);
+        go();
+      })();
+    </script>
+  </body>
+</html>

@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# H153-381 CPE 面板 Magisk Action 脚本：按一下启动，再按一下停止。
+# H153-381 CPE 面板 Magisk/KernelSU Action 脚本：按一下启动，再按一下停止。
 # 注意：本文件必须保持 LF 换行与 0755 权限。
 set -u
 
@@ -32,6 +32,52 @@ stop_running() {
   rm -f "$PIDFILE"
 }
 
+start_server() {
+  if [ -f "$PIDFILE" ]; then
+    PID=$(cat "$PIDFILE" 2>/dev/null)
+    case "$PID" in
+      ""|*[!0-9]*) rm -f "$PIDFILE" ;;
+      *)
+        if kill -0 "$PID" 2>/dev/null; then
+          echo "[cpe-pocket] 服务已在运行 (PID: $PID) -> $URL"
+          return 0
+        else
+          rm -f "$PIDFILE"
+        fi
+        ;;
+    esac
+  fi
+
+  if [ ! -x "$BIN" ]; then chmod 0755 "$BIN" 2>/dev/null; fi
+  if [ ! -x "$BIN" ]; then
+    echo "[cpe-pocket] 未找到可执行文件: $BIN"
+    echo "请先把 aarch64 静态二进制 cpe-pocket 放入 bin/ 目录"
+    return 1
+  fi
+
+  umask 077
+  nohup "$BIN" --config "$CFG" >"$LOGFILE" 2>&1 &
+  NEW_PID=$!
+  echo "$NEW_PID" >"$PIDFILE"
+  sleep 1
+
+  if kill -0 "$NEW_PID" 2>/dev/null; then
+    echo "[cpe-pocket] 服务已启动 (PID: $NEW_PID) -> $URL"
+    return 0
+  else
+    rm -f "$PIDFILE"
+    echo "[cpe-pocket] 启动失败，日志: $LOGFILE"
+    tail -n 20 "$LOGFILE" 2>/dev/null
+    return 1
+  fi
+}
+
+# KernelSU 内置 WebUI（webroot/index.html）调用：只保证服务在跑，不 toggle，也不拉起浏览器。
+if [ "${1:-}" = "--start" ]; then
+  start_server || exit 1
+  exit 0
+fi
+
 if [ -f "$PIDFILE" ]; then
   PID=$(cat "$PIDFILE" 2>/dev/null)
   case "$PID" in
@@ -48,25 +94,5 @@ if [ -f "$PIDFILE" ]; then
   esac
 fi
 
-if [ ! -x "$BIN" ]; then chmod 0755 "$BIN" 2>/dev/null; fi
-if [ ! -x "$BIN" ]; then
-  echo "[cpe-pocket] 未找到可执行文件: $BIN"
-  echo "请先把 aarch64 静态二进制 cpe-pocket 放入 bin/ 目录"
-  exit 1
-fi
-
-umask 077
-nohup "$BIN" --config "$CFG" >"$LOGFILE" 2>&1 &
-NEW_PID=$!
-echo "$NEW_PID" >"$PIDFILE"
-sleep 1
-
-if kill -0 "$NEW_PID" 2>/dev/null; then
-  echo "[cpe-pocket] 服务已启动 (PID: $NEW_PID) -> $URL"
-  am start -a android.intent.action.VIEW -d "$URL" >/dev/null 2>&1 || true
-else
-  rm -f "$PIDFILE"
-  echo "[cpe-pocket] 启动失败，日志: $LOGFILE"
-  tail -n 20 "$LOGFILE" 2>/dev/null
-  exit 1
-fi
+start_server || exit 1
+am start -a android.intent.action.VIEW -d "$URL" >/dev/null 2>&1 || true

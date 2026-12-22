@@ -34,6 +34,7 @@ cpe-pocket/
     ├── action.sh               # LF 换行，0755，启停切换 + 拉起浏览器
     ├── config.toml             # 模块端配置模板
     ├── README.md               # 模块安装说明（随 zip 分发）
+    ├── webroot/index.html      # KernelSU 内置 WebUI 入口（自动启动并跳转）
     └── bin/.gitkeep            # 放置交叉编译产物 cpe-pocket
 ```
 
@@ -136,6 +137,8 @@ cpe-pocket-<tag>-arm64-magisk.zip
 ├── action.sh
 ├── config.toml        # 不含密码；登录页输入
 ├── README.md
+├── webroot/
+│   └── index.html     # KernelSU 内置 WebUI 入口
 └── bin/
     └── cpe-pocket     # aarch64 静态二进制
 ```
@@ -148,12 +151,13 @@ cpe-pocket-<tag>-arm64-magisk.zip
 ├── action.sh
 ├── config.toml
 ├── README.md
+├── webroot/index.html
 ├── bin/cpe-pocket
 ├── cpe-pocket.pid     # 运行后生成
 └── cpe-pocket.log     # 运行后生成
 ```
 
-安装：下载 `cpe-pocket-<tag>-arm64-magisk.zip` → 刷入 → 重启 → 点模块 **操作（Action）** → 在登录页输入 CPE 管理密码（密码只在面板进程内存，重启面板后需重输）。
+安装：下载 `cpe-pocket-<tag>-arm64-magisk.zip` → 刷入 → 重启。**KernelSU** 用户优先点模块详情里的 **WebUI**：内置 WebView 加载 `webroot/index.html`，自动 `action.sh --start` 后跳到面板登录页（不拉起外部浏览器）。**Magisk** 用户点 **操作（Action）** → 外部浏览器 → 在登录页输入 CPE 管理密码（密码只在面板进程内存，重启面板后需重输）。
 
 发布：`git tag v0.0.1-alpha && git push origin v0.0.1-alpha`。
 
