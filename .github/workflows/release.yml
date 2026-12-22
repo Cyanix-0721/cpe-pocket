@@ -49,6 +49,8 @@ jobs:
           install -m 0644 magisk-module/module.prop "$stage/module.prop"
           install -m 0644 magisk-module/config.toml "$stage/config.toml"
           install -m 0644 magisk-module/README.md "$stage/README.md"
+          install -d "$stage/webroot"
+          install -m 0644 magisk-module/webroot/index.html "$stage/webroot/index.html"
           if grep -q '^[[:space:]]*password[[:space:]]*=' "$stage/config.toml"; then
             echo 'config.toml 不应包含 password 字段' >&2
             exit 1
