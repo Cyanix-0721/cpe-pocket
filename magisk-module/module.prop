@@ -1,6 +1,6 @@
 id=cpe_pocket
 name=CPE Pocket
-version=v0.1.0
+version=v0.0.1-alpha
 versionCode=1
 author=Cyanix-0721
 description=按需启停的 H153-381 5G CPE 极简暗黑管理面板（Rust 静态单文件，600 秒无访问自动退出）

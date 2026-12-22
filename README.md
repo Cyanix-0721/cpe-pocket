@@ -156,7 +156,7 @@ cpe-pocket-<tag>-arm64-magisk.zip
 
 安装：下载 `cpe-pocket-<tag>-arm64-magisk.zip` → 刷入 → 重启 → 点模块 **操作（Action）** → 在登录页输入 CPE 管理密码（密码只在面板进程内存，重启面板后需重输）。
 
-发布：`git tag v0.1.0 && git push origin v0.1.0`。
+发布：`git tag v0.0.1-alpha && git push origin v0.0.1-alpha`。
 
 ## 安全说明
 

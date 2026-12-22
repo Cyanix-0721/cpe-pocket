@@ -73,5 +73,7 @@ jobs:
         run: |
           set -euo pipefail
           tag="${GITHUB_REF_NAME}"
-          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "cpe-pocket $tag" --generate-notes
+          extra=""
+          case "$tag" in *-*) extra="--prerelease" ;; esac
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "cpe-pocket $tag" --generate-notes $extra
           gh release upload "$tag" "dist/cpe-pocket-${tag}-arm64-magisk.zip" "dist/cpe-pocket-${tag}-source.zip" --clobber
