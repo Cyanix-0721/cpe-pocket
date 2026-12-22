@@ -1,0 +1,16 @@
+# Rust 构建产物
+/target/
+/dist/
+
+# 用户实际配置（绝不提交）
+/config.toml
+
+# 运行期临时文件
+*.log
+*.pid
+
+# Node/Prettier
+node_modules/
+
+# 交叉编译产物（由发布流程放入）
+/magisk-module/bin/cpe-pocket

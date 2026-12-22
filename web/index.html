@@ -1,0 +1,1461 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="color-scheme" content="dark light" />
+    <title>H153-381 · 5G CPE 控制台</title>
+    <script>
+      try {
+        if (localStorage.getItem('cpe-pocket-theme') === 'light') {
+          document.documentElement.setAttribute('data-theme', 'light');
+        }
+      } catch (_) {}
+    </script>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0b0d12;
+        --card: #141821;
+        --card-border: #222836;
+        --text: #e6ebf5;
+        --muted: #8b95a8;
+        --accent: #3b82f6;
+        --green: #22c55e;
+        --amber: #f59e0b;
+        --red: #ef4444;
+        --kv-bg: #10131b;
+        --sms-border: #1d2330;
+        --bar-bg: #1f2533;
+        --toast-bg: #1e293b;
+        --toast-border: #334155;
+        --danger-text: #fca5a5;
+        --banner-text: #fecaca;
+        --chart-grid: #263044;
+        --chart-muted: #8b95a8;
+        --chart-rsrp: #60a5fa;
+        --chart-sinr: #22c55e;
+      }
+      :root[data-theme='light'] {
+        color-scheme: light;
+        --bg: #f2f5f9;
+        --card: #ffffff;
+        --card-border: #cbd5e1;
+        --text: #162033;
+        --muted: #5d6b80;
+        --accent: #2563eb;
+        --green: #15803d;
+        --amber: #b45309;
+        --red: #dc2626;
+        --kv-bg: #f7f9fc;
+        --sms-border: #dbe3ee;
+        --bar-bg: #dce4ef;
+        --toast-bg: #1f2937;
+        --toast-border: #374151;
+        --danger-text: #b91c1c;
+        --banner-text: #991b1b;
+        --chart-grid: #d3dce8;
+        --chart-muted: #5d6b80;
+        --chart-rsrp: #2563eb;
+        --chart-sinr: #16a34a;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        font-family:
+          -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+          'Microsoft YaHei', Roboto, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        padding: 16px;
+        max-width: 860px;
+        margin: 0 auto;
+        line-height: 1.5;
+      }
+      header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 16px;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .title h1 {
+        font-size: 1.15rem;
+        font-weight: 600;
+        letter-spacing: 0.2px;
+      }
+      .title p {
+        font-size: 0.8rem;
+        color: var(--muted);
+      }
+      .actions {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      button {
+        background: var(--card);
+        color: var(--text);
+        border: 1px solid var(--card-border);
+        padding: 8px 12px;
+        border-radius: 8px;
+        font-size: 0.82rem;
+        cursor: pointer;
+        transition:
+          border-color 0.15s ease,
+          background 0.15s ease;
+      }
+      button:hover {
+        border-color: var(--accent);
+        color: var(--text);
+      }
+      button:disabled {
+        opacity: 0.45;
+        cursor: wait;
+      }
+      button.primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #fff;
+      }
+      button.danger {
+        border-color: rgba(239, 68, 68, 0.45);
+        color: var(--danger-text);
+      }
+      button.danger:hover {
+        background: var(--red);
+        border-color: var(--red);
+        color: #fff;
+      }
+      .banner {
+        background: rgba(239, 68, 68, 0.12);
+        border: 1px solid rgba(239, 68, 68, 0.45);
+        color: var(--banner-text);
+        border-radius: 10px;
+        padding: 10px 12px;
+        margin-bottom: 12px;
+        font-size: 0.82rem;
+        word-break: break-word;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 12px;
+        margin-bottom: 14px;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--card-border);
+        border-radius: 12px;
+        padding: 14px;
+      }
+      .card-label {
+        font-size: 0.75rem;
+        color: var(--muted);
+        margin-bottom: 6px;
+      }
+      .metric {
+        font-size: 1.35rem;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      .unit {
+        font-size: 0.78rem;
+        color: var(--muted);
+        font-weight: 400;
+        margin-left: 3px;
+      }
+      .sub {
+        font-size: 0.76rem;
+        color: var(--muted);
+        margin-top: 4px;
+      }
+      .rating {
+        display: inline-block;
+        margin-left: 5px;
+        padding: 0 6px;
+        border-radius: 999px;
+        border: 1px solid var(--card-border);
+        font-size: 0.68rem;
+        font-weight: 500;
+        color: var(--muted);
+        vertical-align: middle;
+      }
+      .rating.good {
+        color: var(--green);
+        border-color: rgba(34, 197, 94, 0.45);
+      }
+      .rating.mid {
+        color: var(--amber);
+        border-color: rgba(245, 158, 11, 0.45);
+      }
+      .rating.bad {
+        color: var(--red);
+        border-color: rgba(239, 68, 68, 0.45);
+      }
+      .trend-card canvas {
+        display: block;
+        width: 100%;
+        height: 150px;
+      }
+      .legend {
+        display: flex;
+        gap: 14px;
+        font-size: 0.72rem;
+        color: var(--muted);
+      }
+      .legend i {
+        display: inline-block;
+        width: 14px;
+        height: 2px;
+        margin-right: 5px;
+        vertical-align: middle;
+      }
+      .legend .rsrp {
+        background: var(--chart-rsrp);
+      }
+      .legend .sinr {
+        background: var(--chart-sinr);
+      }
+      .legend b {
+        color: var(--text);
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      .kv-grid + .kv-grid {
+        margin-top: 10px;
+      }
+      .bar {
+        height: 5px;
+        background: var(--bar-bg);
+        border-radius: 99px;
+        overflow: hidden;
+        margin-top: 8px;
+      }
+      .bar > div {
+        height: 100%;
+        width: 0%;
+        transition: width 0.3s ease;
+        border-radius: 99px;
+      }
+      .section {
+        margin-bottom: 14px;
+      }
+      .section-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 10px;
+        gap: 8px;
+      }
+      .section-head h2 {
+        font-size: 0.92rem;
+        font-weight: 600;
+      }
+      .kv-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 10px;
+      }
+      .kv {
+        background: var(--kv-bg);
+        border-radius: 8px;
+        padding: 9px 11px;
+      }
+      .kv span {
+        display: block;
+        font-size: 0.72rem;
+        color: var(--muted);
+      }
+      .kv strong {
+        font-size: 0.88rem;
+        font-weight: 500;
+        word-break: break-all;
+      }
+      .mode-bar {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .sms-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        max-height: 360px;
+        overflow-y: auto;
+      }
+      .sms-item {
+        background: var(--kv-bg);
+        border: 1px solid var(--sms-border);
+        border-radius: 8px;
+        padding: 10px 12px;
+      }
+      .sms-meta {
+        display: flex;
+        justify-content: space-between;
+        font-size: 0.74rem;
+        color: var(--muted);
+        margin-bottom: 4px;
+        gap: 8px;
+      }
+      .sms-body {
+        font-size: 0.85rem;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      .toast {
+        position: fixed;
+        bottom: 18px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: var(--toast-bg);
+        border: 1px solid var(--toast-border);
+        color: #fff;
+        padding: 8px 14px;
+        border-radius: 8px;
+        font-size: 0.82rem;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.2s ease;
+        max-width: 90vw;
+      }
+      .toast.show {
+        opacity: 1;
+      }
+      .footer-actions {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+      }
+      .login-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 1000;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        background: var(--bg);
+      }
+      .login-box {
+        width: 100%;
+        max-width: 360px;
+        background: var(--card);
+        border: 1px solid var(--card-border);
+        border-radius: 14px;
+        padding: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .login-box h1 {
+        font-size: 1.25rem;
+      }
+      .login-label {
+        font-size: 0.78rem;
+        color: var(--muted);
+      }
+      .login-box input[type='password'] {
+        width: 100%;
+        background: var(--kv-bg);
+        color: var(--text);
+        border: 1px solid var(--card-border);
+        border-radius: 8px;
+        padding: 10px 12px;
+        font-size: 1rem;
+      }
+      .login-hint {
+        font-size: 0.72rem;
+      }
+      .login-error {
+        color: var(--red);
+        font-size: 0.8rem;
+        white-space: pre-wrap;
+      }
+      .login-box button {
+        margin-top: 4px;
+        padding: 10px 12px;
+        font-size: 0.9rem;
+      }
+      #themeBtn svg {
+        width: 1.1em;
+        height: 1.1em;
+        display: block;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      #themeBtn .theme-sun {
+        display: none;
+      }
+      :root[data-theme='light'] #themeBtn .theme-sun {
+        display: block;
+      }
+      :root[data-theme='light'] #themeBtn .theme-moon {
+        display: none;
+      }
+      @media (max-width: 480px) {
+        body {
+          padding: 12px;
+        }
+        .metric {
+          font-size: 1.22rem;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="login-overlay" id="loginOverlay">
+      <form class="login-box" id="loginForm">
+        <h1>cpe-pocket</h1>
+        <p class="sub">输入 CPE 管理密码后开始使用</p>
+        <label class="login-label" for="loginPassword">CPE 管理密码</label>
+        <input
+          id="loginPassword"
+          type="password"
+          autocomplete="current-password"
+          placeholder="请输入 CPE 后台密码"
+          autofocus
+          required
+        />
+        <p class="sub login-hint">
+          密码只在面板进程内存里，不写 config.toml；重启面板后要重新输入。
+        </p>
+        <div class="login-error" id="loginError" role="alert" hidden></div>
+        <button class="primary" id="loginBtn" type="submit">登录</button>
+      </form>
+    </div>
+
+    <div class="banner" id="errorBanner" role="alert" hidden></div>
+
+    <header>
+      <div class="title">
+        <h1 id="devTitle">H153-381 5G CPE</h1>
+        <p id="subTitle">正在连接 192.168.8.1 ...</p>
+      </div>
+      <div class="actions">
+        <button id="pollBtn" type="button">自动刷新：开</button>
+        <button class="primary" id="refreshBtn" type="button">立即刷新</button>
+        <button
+          id="themeBtn"
+          type="button"
+          title="切换亮色 / 暗色主题"
+          aria-label="切换亮色 / 暗色主题"
+        >
+          <svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path
+              d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"
+            ></path>
+          </svg>
+          <svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M21 12.8A8.5 8.5 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path>
+          </svg>
+        </button>
+        <button id="logoutBtn" type="button">退出登录</button>
+      </div>
+    </header>
+
+    <div class="grid">
+      <div class="card">
+        <div class="card-label" id="rsrpLabel">5G RSRP（信号强度）</div>
+        <div class="metric">
+          <span id="nrRsrp">--</span><span class="unit">dBm</span
+          ><span class="rating" id="nrRsrpRating"></span>
+        </div>
+        <div class="bar"><div id="nrRsrpBar"></div></div>
+        <div class="sub">
+          <span id="rsrqLabel">5G RSRQ:</span>
+          <span id="nrRsrq">--</span
+          ><span class="rating" id="nrRsrqRating"></span>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-label" id="sinrLabel">5G SINR（信噪比）</div>
+        <div class="metric">
+          <span id="nrSinr">--</span><span class="unit">dB</span
+          ><span class="rating" id="nrSinrRating"></span>
+        </div>
+        <div class="bar"><div id="nrSinrBar"></div></div>
+        <div class="sub" id="lteRsrpRow">
+          4G RSRP: <span id="lteRsrp">--</span>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-label">实时下载速率</div>
+        <div class="metric" id="dlRate">--</div>
+        <div class="sub">累计下载: <span id="dlTotal">--</span></div>
+        <div class="sub">本次下载: <span id="dlSession">--</span></div>
+      </div>
+      <div class="card">
+        <div class="card-label">实时上传速率</div>
+        <div class="metric" id="ulRate">--</div>
+        <div class="sub">累计上传: <span id="ulTotal">--</span></div>
+        <div class="sub">本次上传: <span id="ulSession">--</span></div>
+      </div>
+    </div>
+
+    <div class="card section trend-card">
+      <div class="section-head">
+        <h2>信号趋势（最近 60 秒）</h2>
+        <div class="legend">
+          <span><i class="rsrp"></i>RSRP <b id="trendRsrpNow">--</b></span>
+          <span><i class="sinr"></i>SINR <b id="trendSinrNow">--</b></span>
+        </div>
+      </div>
+      <canvas
+        id="trendCanvas"
+        aria-label="最近 60 秒 RSRP 和 SINR 趋势（带信号强度分级）"
+      ></canvas>
+    </div>
+
+    <div class="card section">
+      <div class="section-head">
+        <h2>基站与设备信息</h2>
+        <span class="sub" id="updateTime">--</span>
+      </div>
+      <div class="kv-grid">
+        <div class="kv">
+          <span>运营商</span><strong id="carrier">--</strong>
+        </div>
+        <div class="kv">
+          <span>当前网络类型</span><strong id="networkType">--</strong>
+        </div>
+        <div class="kv">
+          <span>连接状态</span><strong id="connState">--</strong>
+        </div>
+        <div class="kv"><span>频段</span><strong id="bandInfo">--</strong></div>
+        <div class="kv">
+          <span>ARFCN / 频点</span><strong id="arfcn">--</strong>
+        </div>
+        <div class="kv">
+          <span>信道带宽</span><strong id="bandwidth">--</strong>
+        </div>
+        <div class="kv">
+          <span>PCI / Cell ID</span><strong id="cellInfo">--</strong>
+        </div>
+        <div class="kv">
+          <span>网络模式</span><strong id="netModeCode">--</strong>
+        </div>
+        <div class="kv">
+          <span>在线设备数</span><strong id="wifiUsers">--</strong>
+        </div>
+        <div class="kv">
+          <span>连接时长</span><strong id="connTime">--</strong>
+        </div>
+        <div class="kv">
+          <span>SIM 状态</span><strong id="simState">--</strong>
+        </div>
+        <div class="kv"><span>APN</span><strong id="apn">--</strong></div>
+        <div class="kv"><span>WAN IP</span><strong id="wanIp">--</strong></div>
+      </div>
+      <div class="kv-grid">
+        <div class="kv">
+          <span>设备型号</span><strong id="devModel">--</strong>
+        </div>
+        <div class="kv">
+          <span>固件版本</span><strong id="fwVer">--</strong>
+        </div>
+        <div class="kv">
+          <span>硬件版本</span><strong id="hwVer">--</strong>
+        </div>
+        <div class="kv"><span>IMEI</span><strong id="imei">--</strong></div>
+        <div class="kv"><span>ICCID</span><strong id="iccid">--</strong></div>
+        <div class="kv"><span>MAC</span><strong id="macAddr">--</strong></div>
+      </div>
+    </div>
+
+    <div class="card section">
+      <div class="section-head">
+        <h2>快捷网络制式切换</h2>
+      </div>
+      <div class="mode-bar">
+        <button type="button" data-mode="00" data-label="自动（5G/4G）">
+          自动（5G/4G）
+        </button>
+        <button type="button" data-mode="08" data-label="仅 5G">仅 5G</button>
+        <button type="button" data-mode="03" data-label="仅 4G">仅 4G</button>
+      </div>
+    </div>
+
+    <div class="card section">
+      <div class="section-head">
+        <h2>SIM 卡收件箱（最近 20 条）</h2>
+        <button type="button" id="smsBtn">刷新短信</button>
+      </div>
+      <div class="sms-list" id="smsList">
+        <div class="sub">点击“刷新短信”读取 SIM 卡短信</div>
+      </div>
+    </div>
+
+    <div class="footer-actions section">
+      <button class="danger" id="rebootBtn" type="button">重启 CPE</button>
+      <button id="shutdownBtn" type="button">停止本服务</button>
+    </div>
+
+    <div class="toast" id="toast" role="status"></div>
+
+    <script>
+      let autoPoll = true;
+      let pollTimer = null;
+      let dashboardInFlight = false;
+      const THEME_KEY = 'cpe-pocket-theme';
+      let currentTheme = 'dark';
+      try {
+        currentTheme =
+          localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark';
+      } catch (_) {}
+      const HISTORY_MS = 60000;
+      let signalHistory = [];
+
+      const NETWORK_TYPE_NAMES = {
+        0: '无服务',
+        1: 'GSM',
+        2: 'GPRS',
+        3: 'EDGE',
+        4: 'WCDMA',
+        5: 'HSDPA',
+        6: 'HSUPA',
+        7: 'HSPA',
+        8: 'TD-SCDMA',
+        9: 'HSPA+',
+        10: 'EVDO Rev.0',
+        11: 'EVDO Rev.A',
+        12: 'EVDO Rev.B',
+        13: '1xRTT',
+        14: 'UMB',
+        15: '1xEVDV',
+        16: '3xRTT',
+        17: 'HSPA+ 64QAM',
+        18: 'HSPA+ MIMO',
+        19: 'LTE',
+        41: 'LTE CA',
+        20: '5G NR',
+        101: 'NR5G NSA',
+        102: 'NR5G SA',
+        111: '5G NR',
+      };
+      const CONNECTION_STATUS_NAMES = {
+        901: '已连接',
+        902: '未连接',
+        903: '连接中',
+        904: '断开中',
+      };
+      const NETWORK_MODE_NAMES = {
+        '00': '自动（5G/4G）',
+        '08': '仅 5G',
+        '03': '仅 4G',
+      };
+
+      function applyTheme(theme) {
+        document.documentElement.setAttribute('data-theme', theme);
+        const btn = document.getElementById('themeBtn');
+        if (btn) {
+          const label = theme === 'light' ? '切换到暗色主题' : '切换到亮色主题';
+          btn.setAttribute('aria-label', label);
+          btn.title = label;
+        }
+        drawTrend();
+      }
+
+      function toggleTheme() {
+        currentTheme = currentTheme === 'light' ? 'dark' : 'light';
+        try {
+          localStorage.setItem(THEME_KEY, currentTheme);
+        } catch (_) {}
+        applyTheme(currentTheme);
+      }
+
+      function cssVar(name, fallback) {
+        try {
+          const v = getComputedStyle(document.documentElement)
+            .getPropertyValue(name)
+            .trim();
+          return v || fallback;
+        } catch (_) {
+          return fallback;
+        }
+      }
+
+      function showLogin(message) {
+        autoPoll = false;
+        clearInterval(pollTimer);
+        document.getElementById('loginOverlay').hidden = false;
+        const errEl = document.getElementById('loginError');
+        errEl.textContent = message || '';
+        errEl.hidden = !message;
+        document.getElementById('loginPassword').focus();
+      }
+
+      function enterApp() {
+        document.getElementById('loginOverlay').hidden = true;
+        document.getElementById('loginError').hidden = true;
+        autoPoll = true;
+        document.getElementById('pollBtn').textContent = '自动刷新：开';
+        loadDashboard();
+        startPoll();
+      }
+
+      async function submitLogin(password) {
+        const errEl = document.getElementById('loginError');
+        const btn = document.getElementById('loginBtn');
+        errEl.hidden = true;
+        btn.disabled = true;
+        const oldText = btn.textContent;
+        btn.textContent = '登录中...';
+        try {
+          const res = await fetch('/api/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password }),
+          });
+          let data = {};
+          try {
+            data = await res.json();
+          } catch (_) {}
+          if (!res.ok || data.error)
+            throw new Error(data.error || 'HTTP ' + res.status);
+          enterApp();
+          return true;
+        } catch (err) {
+          showLogin(friendlyError(err.message));
+          return false;
+        } finally {
+          btn.disabled = false;
+          btn.textContent = oldText;
+        }
+      }
+
+      async function initSession() {
+        try {
+          const res = await fetch('/api/session', { cache: 'no-store' });
+          const data = await res.json();
+          if (data.authenticated) {
+            enterApp();
+            return;
+          }
+        } catch (_) {}
+        try {
+          localStorage.removeItem('cpe-pocket-remembered-password');
+        } catch (_) {}
+        showLogin('');
+      }
+
+      async function logoutPanel() {
+        try {
+          await fetch('/api/logout', { method: 'POST' });
+        } catch (_) {}
+        document.getElementById('loginPassword').value = '';
+        showLogin('');
+      }
+
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.add('show');
+        setTimeout(function () {
+          el.classList.remove('show');
+        }, 2600);
+      }
+
+      function showError(msg) {
+        const el = document.getElementById('errorBanner');
+        el.textContent = msg;
+        el.hidden = false;
+      }
+
+      function clearError() {
+        document.getElementById('errorBanner').hidden = true;
+      }
+
+      function friendlyError(msg) {
+        const s = String(msg || '未知错误');
+        if (
+          /timeout|timed out|connection refused|connect|dns|network/i.test(s)
+        ) {
+          return (
+            '无法连接 CPE（192.168.8.1）。请确认手机已连上 CPE 的 Wi-Fi，或在 config.toml 中核对 cpe_url。 ' +
+            s
+          );
+        }
+        if (/challenge_login|authentication_login|login/i.test(s)) {
+          return (
+            'CPE 登录失败，请检查 CPE 管理密码（用户名见 config.toml 的 username）。 ' +
+            s
+          );
+        }
+        return s;
+      }
+
+      function parseNum(str) {
+        if (!str) return null;
+        const m = String(str).match(/-?\d+(\.\d+)?/);
+        return m ? parseFloat(m[0]) : null;
+      }
+
+      function fmtSpeed(bytesPerSec) {
+        const n = Number(bytesPerSec || 0);
+        if (n >= 1024 * 1024) return (n / (1024 * 1024)).toFixed(2) + ' MB/s';
+        if (n >= 1024) return (n / 1024).toFixed(1) + ' KB/s';
+        return n + ' B/s';
+      }
+
+      function fmtBytes(bytes) {
+        const n = Number(bytes || 0);
+        if (n >= 1024 * 1024 * 1024)
+          return (n / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+        if (n >= 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + ' MB';
+        return (n / 1024).toFixed(0) + ' KB';
+      }
+
+      function stripSignalUnit(v) {
+        let s = String(v || '').trim();
+        const low = s.toLowerCase();
+        if (low.endsWith('dbm')) s = s.slice(0, -3);
+        else if (low.endsWith('db')) s = s.slice(0, -2);
+        return s.trim();
+      }
+
+      function fmtDuration(seconds) {
+        const n = Number(seconds || 0);
+        if (!isFinite(n) || n <= 0) return '--';
+        const d = Math.floor(n / 86400);
+        const h = Math.floor((n % 86400) / 3600);
+        const m = Math.floor((n % 3600) / 60);
+        if (d > 0) return d + ' 天 ' + h + ' 小时';
+        if (h > 0) return h + ' 小时 ' + m + ' 分';
+        if (m > 0) return m + ' 分';
+        return Math.floor(n) + ' 秒';
+      }
+
+      function maskMiddle(value) {
+        const s = String(value || '');
+        if (!s) return '--';
+        if (s.length <= 6) return s[0] + '***' + s[s.length - 1];
+        return s.slice(0, 3) + '****' + s.slice(-4);
+      }
+
+      function parseBandInfo(sig) {
+        const raw = pick(sig, ['band']);
+        let band = pick(sig, ['nrband', 'nr_band']);
+        let arfcn = pick(sig, ['nrarfcn', 'nr_arfcn']);
+        let width = pick(sig, ['nrbandwidth', 'nr_bandwidth', 'bandwidth']);
+        const m = raw.match(/([0-9.]+)MHz@([0-9]+)\(([^)]+)\)/);
+        if (m) {
+          if (!width) width = m[1] + 'MHz';
+          if (!arfcn) arfcn = m[2];
+          if (!band) band = m[3];
+        } else if (!band && raw) {
+          band = raw;
+        }
+        if (/^[0-9]+$/.test(band)) band = 'N' + band;
+        return {
+          band: band || '--',
+          arfcn: arfcn || '--',
+          width: width || '--',
+        };
+      }
+
+      function setRating(id, value, kind) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const v = parseNum(value);
+        if (v === null) {
+          el.textContent = '';
+          el.className = 'rating';
+          return;
+        }
+        let label = '差';
+        let cls = 'bad';
+        if (kind === 'rsrp') {
+          if (v >= -80) {
+            label = '优';
+            cls = 'good';
+          } else if (v >= -90) {
+            label = '良';
+            cls = 'good';
+          } else if (v >= -100) {
+            label = '中';
+            cls = 'mid';
+          }
+        } else if (kind === 'sinr') {
+          if (v >= 20) {
+            label = '优';
+            cls = 'good';
+          } else if (v >= 10) {
+            label = '良';
+            cls = 'good';
+          } else if (v >= 0) {
+            label = '中';
+            cls = 'mid';
+          }
+        } else if (kind === 'rsrq') {
+          if (v >= -10) {
+            label = '优';
+            cls = 'good';
+          } else if (v >= -15) {
+            label = '良';
+            cls = 'good';
+          } else if (v >= -20) {
+            label = '中';
+            cls = 'mid';
+          }
+        }
+        el.textContent = label;
+        el.className = 'rating ' + cls;
+      }
+
+      function pushSignalHistory(rsrpVal, sinrVal) {
+        const rsrp = parseNum(rsrpVal);
+        const sinr = parseNum(sinrVal);
+        if (rsrp === null && sinr === null) return;
+        const now = Date.now();
+        signalHistory.push({ t: now, rsrp: rsrp, sinr: sinr });
+        signalHistory = signalHistory.filter(function (p) {
+          return p.t >= now - HISTORY_MS;
+        });
+        drawTrend();
+      }
+
+      function drawTrend() {
+        const canvas = document.getElementById('trendCanvas');
+        if (!canvas) return;
+        const w = canvas.clientWidth || 600;
+        const h = 150;
+        const dpr = window.devicePixelRatio || 1;
+        if (
+          canvas.width !== Math.round(w * dpr) ||
+          canvas.height !== Math.round(h * dpr)
+        ) {
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+        }
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        const grid = cssVar('--chart-grid', '#263044');
+        const muted = cssVar('--chart-muted', '#8b95a8');
+        const series = [
+          {
+            key: 'rsrp',
+            label: 'RSRP',
+            min: -120,
+            max: -60,
+            color: cssVar('--chart-rsrp', '#60a5fa'),
+            zones: [
+              { hi: -60, lo: -80, label: '优', color: 'rgba(34,197,94,0.16)' },
+              { hi: -80, lo: -90, label: '良', color: 'rgba(34,197,94,0.09)' },
+              {
+                hi: -90,
+                lo: -100,
+                label: '中',
+                color: 'rgba(245,158,11,0.10)',
+              },
+              {
+                hi: -100,
+                lo: -120,
+                label: '差',
+                color: 'rgba(239,68,68,0.10)',
+              },
+            ],
+          },
+          {
+            key: 'sinr',
+            label: 'SINR',
+            min: -10,
+            max: 30,
+            color: cssVar('--chart-sinr', '#22c55e'),
+            zones: [
+              { hi: 30, lo: 20, label: '优', color: 'rgba(34,197,94,0.16)' },
+              { hi: 20, lo: 10, label: '良', color: 'rgba(34,197,94,0.09)' },
+              { hi: 10, lo: 0, label: '中', color: 'rgba(245,158,11,0.10)' },
+              { hi: 0, lo: -10, label: '差', color: 'rgba(239,68,68,0.10)' },
+            ],
+          },
+        ];
+        if (signalHistory.length < 2) {
+          ctx.fillStyle = muted;
+          ctx.font = '12px sans-serif';
+          ctx.fillText('采样中...', 8, h / 2);
+          return;
+        }
+        const start = Date.now() - HISTORY_MS;
+        const rowH = (h - 4) / series.length;
+        for (let si = 0; si < series.length; si++) {
+          const s = series[si];
+          const top = si * rowH + 2;
+          const bottom = (si + 1) * rowH - 2;
+          const span = bottom - top - 4;
+          const yFor = function (v) {
+            const clamped = Math.max(s.min, Math.min(s.max, v));
+            return top + 2 + (1 - (clamped - s.min) / (s.max - s.min)) * span;
+          };
+          for (let zi = 0; zi < s.zones.length; zi++) {
+            const z = s.zones[zi];
+            const yTop = yFor(z.hi);
+            const yBot = yFor(z.lo);
+            ctx.fillStyle = z.color;
+            ctx.fillRect(42, yTop, w - 82, yBot - yTop);
+            if (yBot - yTop > 12) {
+              ctx.fillStyle = muted;
+              ctx.font = '9px sans-serif';
+              ctx.textAlign = 'right';
+              ctx.fillText(z.label, 39, (yTop + yBot) / 2 + 3);
+            }
+          }
+          ctx.textAlign = 'left';
+
+          ctx.strokeStyle = grid;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(42, bottom);
+          ctx.lineTo(w - 40, bottom);
+          ctx.stroke();
+
+          ctx.fillStyle = s.color;
+          ctx.font = '600 11px sans-serif';
+          ctx.textAlign = 'left';
+          ctx.fillText(s.label, 2, top + 14);
+          ctx.fillStyle = muted;
+          ctx.font = '10px sans-serif';
+          ctx.textAlign = 'right';
+          ctx.fillText(String(s.max), w - 2, top + 12);
+          ctx.fillText(String(s.min), w - 2, bottom - 1);
+          ctx.textAlign = 'left';
+
+          let started = false;
+          let lastX = 0;
+          let lastY = 0;
+          ctx.beginPath();
+          for (let i = 0; i < signalHistory.length; i++) {
+            const p = signalHistory[i];
+            const value = p[s.key];
+            if (value === null || value === undefined) continue;
+            const x = 42 + ((p.t - start) / HISTORY_MS) * (w - 82);
+            const y = yFor(value);
+            if (!started) {
+              ctx.moveTo(x, y);
+              started = true;
+            } else {
+              ctx.lineTo(x, y);
+            }
+            lastX = x;
+            lastY = y;
+          }
+          if (!started) continue;
+          ctx.strokeStyle = s.color;
+          ctx.lineWidth = 2;
+          ctx.lineJoin = 'round';
+          ctx.stroke();
+          ctx.fillStyle = s.color;
+          ctx.beginPath();
+          ctx.arc(lastX, lastY, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      function pick(obj, keys) {
+        for (let i = 0; i < keys.length; i++) {
+          const v = obj ? obj[keys[i]] : undefined;
+          if (v !== undefined && v !== null && String(v).trim() !== '')
+            return String(v).trim();
+        }
+        return '';
+      }
+
+      function setBar(id, val, min, max) {
+        const bar = document.getElementById(id);
+        if (val === null) {
+          bar.style.width = '0%';
+          return;
+        }
+        const pct = Math.max(
+          4,
+          Math.min(100, ((val - min) / (max - min)) * 100)
+        );
+        bar.style.width = pct + '%';
+        bar.style.background =
+          pct >= 65
+            ? 'var(--green)'
+            : pct >= 35
+              ? 'var(--amber)'
+              : 'var(--red)';
+      }
+
+      async function loadDashboard() {
+        if (dashboardInFlight) return;
+        dashboardInFlight = true;
+        try {
+          const res = await fetch('/api/dashboard', { cache: 'no-store' });
+          let data = {};
+          try {
+            data = await res.json();
+          } catch (_) {}
+          if (!res.ok || data.error)
+            throw new Error(data.error || 'HTTP ' + res.status);
+
+          const sig = data.signal || {};
+          const tr = data.traffic || {};
+          const st = data.status || {};
+          const plmn = data.plmn || {};
+          const dev = data.device || {};
+          const nm = data.net_mode || {};
+
+          const netTypeCode = pick(st, [
+            'CurrentNetworkTypeEx',
+            'CurrentNetworkType',
+          ]);
+          let netTypeName =
+            NETWORK_TYPE_NAMES[netTypeCode] || netTypeCode || '--';
+          let isNr =
+            netTypeCode === '101' ||
+            netTypeCode === '102' ||
+            netTypeName.indexOf('NR') >= 0;
+
+          document.getElementById('devTitle').textContent =
+            pick(dev, ['DeviceName']) || 'H153-381 5G CPE';
+          document.getElementById('subTitle').textContent =
+            '已连接 · ' +
+            (pick(plmn, ['FullName', 'ShortName']) || '未知运营商');
+
+          const nrRsrpVal =
+            stripSignalUnit(pick(sig, ['nrrsrp', 'nr_rsrp'])) || '--';
+          const nrSinrVal =
+            stripSignalUnit(pick(sig, ['nrsinr', 'nr_sinr'])) || '--';
+          const nrRsrqVal = pick(sig, ['nrrsrq', 'nr_rsrq']) || '--';
+          const lteRsrpVal = stripSignalUnit(pick(sig, ['rsrp'])) || '';
+          const lteSinrVal = stripSignalUnit(pick(sig, ['sinr'])) || '--';
+          const lteRsrqVal = pick(sig, ['rsrq']) || '--';
+
+          // H153-381 的 CurrentNetworkTypeEx 是 111（NR），不在旧枚举里：
+          // 只要 NR 专属信号字段有值，就按 5G 制式走。
+          if (nrRsrpVal !== '--' || nrSinrVal !== '--' || nrRsrqVal !== '--') {
+            isNr = true;
+            if (!NETWORK_TYPE_NAMES[netTypeCode]) netTypeName = '5G NR';
+          }
+
+          const rsrpShow = isNr ? nrRsrpVal : lteRsrpVal || '--';
+          const sinrShow = isNr ? nrSinrVal : lteSinrVal || '--';
+          const rsrqShow = isNr ? nrRsrqVal : lteRsrqVal || '--';
+          const gen = isNr ? '5G' : '4G';
+          document.getElementById('rsrpLabel').textContent =
+            gen + ' RSRP（信号强度）';
+          document.getElementById('sinrLabel').textContent =
+            gen + ' SINR（信噪比）';
+          document.getElementById('rsrqLabel').textContent = gen + ' RSRQ:';
+          document.getElementById('nrRsrp').textContent = rsrpShow;
+          document.getElementById('nrSinr').textContent = sinrShow;
+          document.getElementById('nrRsrq').textContent = rsrqShow;
+          document.getElementById('lteRsrp').textContent = lteRsrpVal || '--';
+          document.getElementById('lteRsrpRow').hidden = isNr
+            ? !lteRsrpVal
+            : true;
+
+          setBar('nrRsrpBar', parseNum(rsrpShow), -120, -70);
+          setBar('nrSinrBar', parseNum(sinrShow), -5, 25);
+          setRating('nrRsrpRating', rsrpShow, 'rsrp');
+          setRating('nrSinrRating', sinrShow, 'sinr');
+          setRating('nrRsrqRating', rsrqShow, 'rsrq');
+          pushSignalHistory(rsrpShow, sinrShow);
+          document.getElementById('trendRsrpNow').textContent =
+            rsrpShow === '--' ? '--' : rsrpShow + ' dBm';
+          document.getElementById('trendSinrNow').textContent =
+            sinrShow === '--' ? '--' : sinrShow + ' dB';
+
+          document.getElementById('dlRate').textContent = fmtSpeed(
+            tr.CurrentDownloadRate
+          );
+          document.getElementById('ulRate').textContent = fmtSpeed(
+            tr.CurrentUploadRate
+          );
+          document.getElementById('dlTotal').textContent = fmtBytes(
+            tr.TotalDownload || tr.CurrentDownload
+          );
+          document.getElementById('ulTotal').textContent = fmtBytes(
+            tr.TotalUpload || tr.CurrentUpload
+          );
+          document.getElementById('dlSession').textContent = fmtBytes(
+            tr.CurrentDownload
+          );
+          document.getElementById('ulSession').textContent = fmtBytes(
+            tr.CurrentUpload
+          );
+
+          document.getElementById('carrier').textContent =
+            pick(plmn, ['FullName', 'ShortName']) || '--';
+
+          document.getElementById('networkType').textContent = netTypeName;
+          const connCode = pick(st, ['ConnectionStatus']);
+          document.getElementById('connState').textContent =
+            CONNECTION_STATUS_NAMES[connCode] || connCode || '--';
+
+          const band = parseBandInfo(sig);
+          document.getElementById('bandInfo').textContent = band.band;
+          document.getElementById('arfcn').textContent = band.arfcn;
+          document.getElementById('bandwidth').textContent = band.width;
+
+          document.getElementById('cellInfo').textContent =
+            (pick(sig, ['pci']) || '--') +
+            ' / ' +
+            (pick(sig, ['cell_id', 'cellid']) || '--');
+
+          const netMode = pick(nm, ['NetworkMode']) || '--';
+          document.getElementById('netModeCode').textContent =
+            NETWORK_MODE_NAMES[netMode] || netMode;
+
+          const wifiCur = pick(st, ['CurrentWifiUser']);
+          const wifiMax = pick(st, [
+            'TotalWifiUser',
+            'MaxWifiUser',
+            'WifiUserLimit',
+          ]);
+          document.getElementById('wifiUsers').textContent = wifiCur
+            ? wifiCur + (wifiMax ? ' / ' + wifiMax : '')
+            : '--';
+
+          document.getElementById('connTime').textContent = fmtDuration(
+            tr.CurrentConnectTime || tr.TotalConnectTime
+          );
+          document.getElementById('simState').textContent =
+            pick(st, ['SimStatus', 'SimState', 'simStatus']) ||
+            pick(dev, ['SimStatus', 'SimState', 'simStatus']) ||
+            '--';
+          document.getElementById('apn').textContent =
+            pick(sig, ['apn', 'APN']) ||
+            pick(tr, ['apn', 'APN']) ||
+            pick(dev, ['apn', 'APN']) ||
+            '--';
+          document.getElementById('wanIp').textContent =
+            pick(dev, [
+              'WanIPAddress',
+              'WANIPAddress',
+              'WanIpAddress',
+              'wanIp',
+            ]) ||
+            pick(st, ['WanIPAddress', 'WANIPAddress']) ||
+            '--';
+
+          document.getElementById('devModel').textContent =
+            pick(dev, ['DeviceName']) || '--';
+          document.getElementById('fwVer').textContent =
+            pick(dev, ['SoftwareVersion']) || '--';
+          document.getElementById('hwVer').textContent =
+            pick(dev, ['HardwareVersion']) || '--';
+          document.getElementById('imei').textContent = maskMiddle(
+            pick(dev, ['Imei', 'IMEI'])
+          );
+          document.getElementById('iccid').textContent = maskMiddle(
+            pick(dev, ['Iccid', 'ICCID'])
+          );
+          document.getElementById('macAddr').textContent = maskMiddle(
+            pick(dev, ['MacAddress1', 'MacAddress', 'MacAddress2'])
+          );
+
+          document.getElementById('updateTime').textContent =
+            '更新于 ' + new Date().toLocaleTimeString();
+          clearError();
+        } catch (err) {
+          if (String(err.message).includes('未登录')) {
+            showLogin('请先登录');
+            return;
+          }
+          showError(friendlyError(err.message));
+          document.getElementById('subTitle').textContent = '连接异常';
+        } finally {
+          dashboardInFlight = false;
+        }
+      }
+
+      function escapeHtml(s) {
+        return String(s || '').replace(/[&<>"']/g, function (c) {
+          return {
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#39;',
+          }[c];
+        });
+      }
+
+      async function loadSms() {
+        const box = document.getElementById('smsList');
+        box.innerHTML = '<div class="sub">正在读取短信...</div>';
+        try {
+          const res = await fetch('/api/sms', { cache: 'no-store' });
+          let data = {};
+          try {
+            data = await res.json();
+          } catch (_) {}
+          if (!res.ok || data.error)
+            throw new Error(data.error || 'HTTP ' + res.status);
+          const list = data.messages || [];
+          if (!list.length) {
+            box.innerHTML = '<div class="sub">收件箱为空</div>';
+            return;
+          }
+          box.innerHTML = list
+            .map(function (m) {
+              return (
+                '<div class="sms-item">' +
+                '<div class="sms-meta"><span>' +
+                escapeHtml(m.phone) +
+                '</span><span>' +
+                escapeHtml(m.date) +
+                '</span></div>' +
+                '<div class="sms-body">' +
+                escapeHtml(m.content) +
+                '</div>' +
+                '</div>'
+              );
+            })
+            .join('');
+        } catch (err) {
+          box.innerHTML =
+            '<div class="sub">读取失败: ' +
+            escapeHtml(friendlyError(err.message)) +
+            '</div>';
+        }
+      }
+
+      async function setMode(mode, label) {
+        if (
+          !confirm(
+            '确认把网络模式切换为「' + label + '」？切换期间可能短暂断网。'
+          )
+        )
+          return;
+        showToast('正在切换为 ' + label + ' ...');
+        try {
+          const res = await fetch('/api/net-mode', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ network_mode: mode }),
+          });
+          let data = {};
+          try {
+            data = await res.json();
+          } catch (_) {}
+          if (!res.ok || data.error) throw new Error(data.error || '切换失败');
+          showToast('已下发网络模式：' + label);
+          setTimeout(loadDashboard, 2000);
+        } catch (err) {
+          showToast('切换失败: ' + friendlyError(err.message));
+        }
+      }
+
+      async function rebootCpe() {
+        if (!confirm('确认重启 H153-381？期间会断网约 1 分钟。')) return;
+        try {
+          const res = await fetch('/api/reboot', { method: 'POST' });
+          let data = {};
+          try {
+            data = await res.json();
+          } catch (_) {}
+          if (!res.ok || data.error) throw new Error(data.error || '重启失败');
+          showToast('重启指令已发送，CPE 将在一分钟后恢复');
+        } catch (err) {
+          showToast('重启失败: ' + friendlyError(err.message));
+        }
+      }
+
+      async function shutdownPanel() {
+        if (
+          !confirm(
+            '确认停止本地面板服务？之后需要再次点 Magisk 模块的 Action 才能启动。'
+          )
+        )
+          return;
+        try {
+          await fetch('/api/shutdown', { method: 'POST' });
+          autoPoll = false;
+          clearInterval(pollTimer);
+          document.getElementById('pollBtn').textContent = '自动刷新：关';
+          document.getElementById('subTitle').textContent =
+            '本地服务已停止，可直接关闭此页面';
+          showToast('服务已停止');
+        } catch (_) {}
+      }
+
+      function togglePoll() {
+        autoPoll = !autoPoll;
+        document.getElementById('pollBtn').textContent =
+          '自动刷新：' + (autoPoll ? '开' : '关');
+        if (autoPoll) startPoll();
+        else clearInterval(pollTimer);
+      }
+
+      function startPoll() {
+        clearInterval(pollTimer);
+        pollTimer = setInterval(function () {
+          if (autoPoll) loadDashboard();
+        }, 3000);
+      }
+
+      function refreshAll() {
+        loadDashboard();
+      }
+
+      document.getElementById('pollBtn').addEventListener('click', togglePoll);
+      document
+        .getElementById('refreshBtn')
+        .addEventListener('click', refreshAll);
+      document.getElementById('smsBtn').addEventListener('click', loadSms);
+      document.getElementById('rebootBtn').addEventListener('click', rebootCpe);
+      document
+        .getElementById('shutdownBtn')
+        .addEventListener('click', shutdownPanel);
+      document.querySelectorAll('[data-mode]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          setMode(
+            btn.getAttribute('data-mode'),
+            btn.getAttribute('data-label')
+          );
+        });
+      });
+
+      document
+        .getElementById('themeBtn')
+        .addEventListener('click', toggleTheme);
+      document
+        .getElementById('logoutBtn')
+        .addEventListener('click', logoutPanel);
+      document
+        .getElementById('loginForm')
+        .addEventListener('submit', async function (ev) {
+          ev.preventDefault();
+          const input = document.getElementById('loginPassword');
+          const pwd = input.value;
+          if (!pwd) {
+            showLogin('请输入 CPE 管理密码');
+            return;
+          }
+          const ok = await submitLogin(pwd);
+          if (ok) {
+            input.value = '';
+          }
+        });
+      window.addEventListener('resize', drawTrend);
+      applyTheme(currentTheme);
+
+      initSession();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,630 @@
+use base64::engine::general_purpose::STANDARD as BASE64;
+use base64::Engine;
+use hmac::{Hmac, Mac};
+use pbkdf2::pbkdf2_hmac;
+use quick_xml::events::Event;
+use quick_xml::Reader;
+use rand::RngCore;
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+use std::collections::HashMap;
+use std::time::Duration;
+
+type HmacSha256 = Hmac<Sha256>;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SmsItem {
+    pub index: String,
+    pub phone: String,
+    pub content: String,
+    pub date: String,
+    pub smstat: String,
+}
+
+pub struct HuaweiClient {
+    base_url: String,
+    username: String,
+    password: String,
+    agent: ureq::Agent,
+    session_cookie: String,
+    token: String,
+    logged_in: bool,
+}
+
+impl HuaweiClient {
+    pub fn new(base_url: String, username: String) -> Self {
+        let agent = ureq::AgentBuilder::new()
+            .timeout_connect(Duration::from_secs(5))
+            .timeout_read(Duration::from_secs(10))
+            .timeout_write(Duration::from_secs(5))
+            .build();
+        Self {
+            base_url,
+            username,
+            password: String::new(),
+            agent,
+            session_cookie: String::new(),
+            token: String::new(),
+            logged_in: false,
+        }
+    }
+
+    /// 在面板登录页提交密码后调用：把密码放进内存并清掉旧会话，让下一次 login 用新密码。
+    pub fn set_password(&mut self, password: &str) {
+        self.password = password.to_string();
+        self.logged_in = false;
+        self.session_cookie.clear();
+        self.token.clear();
+    }
+
+    /// 退出登录：清掉内存里的密码与 CPE 会话。
+    pub fn clear_credentials(&mut self) {
+        self.password.clear();
+        self.logged_in = false;
+        self.session_cookie.clear();
+        self.token.clear();
+    }
+
+    pub fn is_logged_in(&self) -> bool {
+        self.logged_in
+    }
+
+    fn refresh_ses_tok(&mut self) -> Result<(), String> {
+        let url = format!("{}/api/webserver/SesTokInfo", self.base_url);
+        let resp = self
+            .agent
+            .get(&url)
+            .call()
+            .map_err(|e| format!("请求 SesTokInfo 失败: {}", e))?;
+        self.capture_headers(&resp);
+        let body = resp
+            .into_string()
+            .map_err(|e| format!("读取 SesTokInfo 响应失败: {}", e))?;
+        let map = parse_flat_xml(&body)?;
+
+        if let Some(ses) = map.get("SesInfo") {
+            if let Some(cookie) = normalize_session_cookie(ses) {
+                self.session_cookie = cookie;
+            }
+        }
+        if let Some(tok) = map.get("TokInfo") {
+            let trimmed = tok.trim();
+            if !trimmed.is_empty() {
+                self.token = trimmed.to_string();
+            }
+        }
+        if self.session_cookie.is_empty() || self.token.is_empty() {
+            return Err("未能从 SesTokInfo 获取有效 SessionID 或 TokInfo".to_string());
+        }
+        Ok(())
+    }
+
+    fn capture_headers(&mut self, resp: &ureq::Response) {
+        for cookie in resp.all("Set-Cookie") {
+            if let Some(part) = cookie.split(';').next() {
+                let p = part.trim();
+                if p.starts_with("SessionID=") && p.len() > "SessionID=".len() {
+                    self.session_cookie = p.to_string();
+                }
+            }
+        }
+        for header_name in [
+            "__RequestVerificationToken",
+            "__RequestVerificationTokenone",
+            "__RequestVerificationTokentwo",
+        ] {
+            for val in resp.all(header_name) {
+                if let Some(first) = first_token(val) {
+                    self.token = first.to_string();
+                    return;
+                }
+            }
+        }
+    }
+
+    fn get_xml_raw(&mut self, path: &str) -> Result<String, String> {
+        let url = format!("{}{}", self.base_url, path);
+        let mut req = self.agent.get(&url);
+        if !self.session_cookie.is_empty() {
+            req = req.set("Cookie", &self.session_cookie);
+        }
+        if !self.token.is_empty() {
+            req = req.set("__RequestVerificationToken", &self.token);
+        }
+        let resp = req
+            .call()
+            .map_err(|e| format!("GET {} 失败: {}", path, e))?;
+        self.capture_headers(&resp);
+        resp.into_string()
+            .map_err(|e| format!("读取 {} 响应失败: {}", path, e))
+    }
+
+    fn post_xml_raw(&mut self, path: &str, xml_body: &str) -> Result<String, String> {
+        let url = format!("{}{}", self.base_url, path);
+        let mut req = self
+            .agent
+            .post(&url)
+            .set("Content-Type", "application/xml; charset=UTF-8")
+            .set("X-Requested-With", "XMLHttpRequest");
+        if !self.session_cookie.is_empty() {
+            req = req.set("Cookie", &self.session_cookie);
+        }
+        if !self.token.is_empty() {
+            req = req.set("__RequestVerificationToken", &self.token);
+        }
+        let resp = req
+            .send_string(xml_body)
+            .map_err(|e| format!("POST {} 失败: {}", path, e))?;
+        self.capture_headers(&resp);
+        resp.into_string()
+            .map_err(|e| format!("读取 {} 响应失败: {}", path, e))
+    }
+
+    pub fn login(&mut self) -> Result<(), String> {
+        if self.password.is_empty() {
+            return Err("未登录：请先在面板登录页输入 CPE 管理密码".to_string());
+        }
+        self.logged_in = false;
+        self.refresh_ses_tok()?;
+
+        let state_xml = self.get_xml_raw("/api/user/state-login")?;
+        let state = parse_flat_xml(&state_xml)?;
+        if state.get("State").map(String::as_str) == Some("0") {
+            self.logged_in = true;
+            return Ok(());
+        }
+
+        let extern_pwd_type = state
+            .get("extern_password_type")
+            .map(String::as_str)
+            .unwrap_or("0");
+        let pwd_type = state
+            .get("password_type")
+            .map(String::as_str)
+            .unwrap_or("4");
+
+        if extern_pwd_type == "1" {
+            self.login_scram()
+        } else if pwd_type == "4" {
+            self.login_type4()
+        } else {
+            self.login_scram().or_else(|_| self.login_type4())
+        }
+    }
+
+    /// 华为 SCRAM-SHA256 登录（适配 H153-381 extern_password_type=1）
+    /// 注意：华为实现中两次 HMAC 的 key 与 msg 顺序与标准 RFC 5802 相反。
+    fn login_scram(&mut self) -> Result<(), String> {
+        let mut nonce_bytes = [0u8; 32];
+        rand::thread_rng().fill_bytes(&mut nonce_bytes);
+        let first_nonce = hex::encode(nonce_bytes);
+
+        let challenge_req = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><request><username>{}</username><firstnonce>{}</firstnonce><mode>1</mode></request>",
+            xml_escape(&self.username),
+            first_nonce
+        );
+        let challenge_resp = self.post_xml_raw("/api/user/challenge_login", &challenge_req)?;
+        check_huawei_error(&challenge_resp, "challenge_login")?;
+        let ch = parse_flat_xml(&challenge_resp)?;
+
+        let salt_hex = ch
+            .get("salt")
+            .ok_or_else(|| "challenge_login 缺少 salt 字段".to_string())?;
+        let server_nonce = ch
+            .get("servernonce")
+            .ok_or_else(|| "challenge_login 缺少 servernonce 字段".to_string())?;
+        let iterations: u32 = ch
+            .get("iterations")
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(100);
+
+        let client_proof = compute_client_proof(
+            &self.password,
+            salt_hex.trim(),
+            iterations,
+            &first_nonce,
+            server_nonce.trim(),
+        )?;
+
+        let auth_req = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><request><clientproof>{}</clientproof><finalnonce>{}</finalnonce></request>",
+            client_proof,
+            xml_escape(server_nonce.trim())
+        );
+        let auth_resp = self.post_xml_raw("/api/user/authentication_login", &auth_req)?;
+        check_huawei_error(&auth_resp, "authentication_login")?;
+
+        self.logged_in = true;
+        Ok(())
+    }
+
+    fn login_type4(&mut self) -> Result<(), String> {
+        let pass_sha_hex = hex::encode(Sha256::digest(self.password.as_bytes()));
+        let pass_b64 = BASE64.encode(pass_sha_hex.as_bytes());
+        let combined = format!("{}{}{}", self.username, pass_b64, self.token);
+        let combined_sha_hex = hex::encode(Sha256::digest(combined.as_bytes()));
+        let final_pwd = BASE64.encode(combined_sha_hex.as_bytes());
+
+        let body = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><request><Username>{}</Username><Password>{}</Password><password_type>4</password_type></request>",
+            xml_escape(&self.username),
+            final_pwd
+        );
+        let resp = self.post_xml_raw("/api/user/login", &body)?;
+        check_huawei_error(&resp, "login_type4")?;
+        self.logged_in = true;
+        Ok(())
+    }
+
+    fn ensure_login(&mut self) -> Result<(), String> {
+        if !self.logged_in {
+            self.login()?;
+        }
+        Ok(())
+    }
+
+    fn auth_get_flat(&mut self, path: &str) -> Result<HashMap<String, String>, String> {
+        self.ensure_login()?;
+        let body = self.get_xml_raw(path)?;
+        if is_session_error(&body) {
+            self.login()?;
+            let retry = self.get_xml_raw(path)?;
+            check_huawei_error(&retry, path)?;
+            return parse_flat_xml(&retry);
+        }
+        check_huawei_error(&body, path)?;
+        parse_flat_xml(&body)
+    }
+
+    fn auth_post_raw(&mut self, path: &str, xml_body: &str) -> Result<String, String> {
+        self.ensure_login()?;
+        let body = self.post_xml_raw(path, xml_body)?;
+        if is_session_error(&body) {
+            self.login()?;
+            let retry = self.post_xml_raw(path, xml_body)?;
+            check_huawei_error(&retry, path)?;
+            return Ok(retry);
+        }
+        check_huawei_error(&body, path)?;
+        Ok(body)
+    }
+
+    pub fn get_dashboard(&mut self) -> Result<serde_json::Value, String> {
+        let signal = self.auth_get_flat("/api/device/signal")?;
+        let traffic = self.auth_get_flat("/api/monitoring/traffic-statistics")?;
+        let status = self.auth_get_flat("/api/monitoring/status")?;
+        let plmn = self.auth_get_flat("/api/net/current-plmn")?;
+        let net_mode = self.auth_get_flat("/api/net/net-mode")?;
+        let device = self.auth_get_flat("/api/device/information")?;
+
+        Ok(serde_json::json!({
+            "signal": signal,
+            "traffic": traffic,
+            "status": status,
+            "plmn": plmn,
+            "net_mode": net_mode,
+            "device": device
+        }))
+    }
+
+    pub fn get_sms_list(&mut self, count: u32) -> Result<Vec<SmsItem>, String> {
+        let req_xml = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><request><PageIndex>1</PageIndex><ReadCount>{}</ReadCount><BoxType>1</BoxType><SortType>0</SortType><Ascending>0</Ascending><UnreadPreferred>0</UnreadPreferred></request>",
+            count
+        );
+        let resp = self.auth_post_raw("/api/sms/sms-list", &req_xml)?;
+        parse_sms_list(&resp)
+    }
+
+    pub fn set_network_mode(
+        &mut self,
+        network_mode: &str,
+        network_band: &str,
+        lte_band: &str,
+    ) -> Result<(), String> {
+        let req_xml = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><request><NetworkMode>{}</NetworkMode><NetworkBand>{}</NetworkBand><LTEBand>{}</LTEBand></request>",
+            xml_escape(network_mode),
+            xml_escape(network_band),
+            xml_escape(lte_band)
+        );
+        self.auth_post_raw("/api/net/net-mode", &req_xml)?;
+        Ok(())
+    }
+
+    pub fn reboot(&mut self) -> Result<(), String> {
+        let req_xml =
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><request><Control>1</Control></request>";
+        self.auth_post_raw("/api/device/control", req_xml)?;
+        self.logged_in = false;
+        Ok(())
+    }
+}
+
+/// 华为 SCRAM 的 clientproof 计算。
+///
+/// 与标准 RFC 5802 的差异：两次 HMAC 的 key 与 msg 顺序相反。
+/// - client_key = HMAC-SHA256(key = b"Client Key", msg = salted_pass)
+/// - signature  = HMAC-SHA256(key = auth_msg, msg = stored_key)
+fn compute_client_proof(
+    password: &str,
+    salt_hex: &str,
+    iterations: u32,
+    first_nonce: &str,
+    server_nonce: &str,
+) -> Result<String, String> {
+    let salt_bytes = hex::decode(salt_hex).map_err(|e| format!("解析 salt hex 失败: {}", e))?;
+
+    let mut salted_pass = [0u8; 32];
+    pbkdf2_hmac::<Sha256>(
+        password.as_bytes(),
+        &salt_bytes,
+        iterations,
+        &mut salted_pass,
+    );
+
+    let mut mac1 =
+        HmacSha256::new_from_slice(b"Client Key").map_err(|e| format!("HMAC 初始化失败: {}", e))?;
+    mac1.update(&salted_pass);
+    let client_key = mac1.finalize().into_bytes();
+
+    let stored_key = Sha256::digest(client_key.as_slice());
+    let auth_msg = format!("{},{},{}", first_nonce, server_nonce, server_nonce);
+
+    let mut mac2 = HmacSha256::new_from_slice(auth_msg.as_bytes())
+        .map_err(|e| format!("HMAC 初始化失败: {}", e))?;
+    mac2.update(stored_key.as_slice());
+    let signature = mac2.finalize().into_bytes();
+
+    let mut proof = [0u8; 32];
+    for i in 0..32 {
+        proof[i] = client_key[i] ^ signature[i];
+    }
+    Ok(hex::encode(proof))
+}
+
+/// 把 SesInfo 规整成可直接放进 Cookie 头的形式。
+/// 设备返回的 SesInfo 通常不带 SessionID= 前缀，需要自动补全。
+fn normalize_session_cookie(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        None
+    } else if trimmed.starts_with("SessionID=") {
+        Some(trimmed.to_string())
+    } else {
+        Some(format!("SessionID={}", trimmed))
+    }
+}
+
+/// 取井号分隔的 __RequestVerificationToken 中的第一个有效值。
+fn first_token(value: &str) -> Option<&str> {
+    value.split('#').map(str::trim).find(|s| !s.is_empty())
+}
+
+fn is_session_error(xml: &str) -> bool {
+    ["125002", "125003", "100003"]
+        .iter()
+        .any(|code| xml.contains(&format!("<code>{}</code>", code)))
+}
+
+fn check_huawei_error(xml: &str, ctx: &str) -> Result<(), String> {
+    if xml.contains("<error>") {
+        let map = parse_flat_xml(xml).unwrap_or_default();
+        let code = map.get("code").cloned().unwrap_or_else(|| "unknown".into());
+        let msg = map.get("message").cloned().unwrap_or_default();
+        return Err(format!("华为接口 {} 返回错误 code={} {}", ctx, code, msg));
+    }
+    Ok(())
+}
+
+fn xml_escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
+}
+
+fn parse_flat_xml(xml: &str) -> Result<HashMap<String, String>, String> {
+    let mut reader = Reader::from_str(xml);
+    reader.config_mut().trim_text(true);
+    let mut buf = Vec::new();
+    let mut out = HashMap::new();
+    let mut current_tag: Option<String> = None;
+
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(Event::Start(e)) => {
+                let name = String::from_utf8_lossy(e.name().as_ref()).to_string();
+                if name != "response" && name != "error" {
+                    current_tag = Some(name);
+                }
+            }
+            Ok(Event::Text(e)) => {
+                if let Some(ref tag) = current_tag {
+                    let val = e
+                        .unescape()
+                        .map_err(|err| format!("XML 转义解析失败: {}", err))?
+                        .into_owned();
+                    out.entry(tag.clone())
+                        .and_modify(|existing: &mut String| existing.push_str(&val))
+                        .or_insert(val);
+                }
+            }
+            Ok(Event::End(_)) => {
+                current_tag = None;
+            }
+            Ok(Event::Eof) => break,
+            Err(e) => return Err(format!("XML 解析错误: {}", e)),
+            _ => {}
+        }
+        buf.clear();
+    }
+    Ok(out)
+}
+
+fn parse_sms_list(xml: &str) -> Result<Vec<SmsItem>, String> {
+    let mut reader = Reader::from_str(xml);
+    reader.config_mut().trim_text(true);
+    let mut buf = Vec::new();
+    let mut items = Vec::new();
+    let mut in_msg = false;
+    let mut current_tag: Option<String> = None;
+    let mut fields: HashMap<String, String> = HashMap::new();
+
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(Event::Start(e)) => {
+                let name = String::from_utf8_lossy(e.name().as_ref()).to_string();
+                if name == "Message" {
+                    in_msg = true;
+                    fields.clear();
+                } else if in_msg {
+                    current_tag = Some(name);
+                }
+            }
+            Ok(Event::Text(e)) => {
+                if in_msg {
+                    if let Some(ref tag) = current_tag {
+                        let val = e
+                            .unescape()
+                            .map_err(|err| format!("SMS XML 转义解析失败: {}", err))?
+                            .into_owned();
+                        fields
+                            .entry(tag.clone())
+                            .and_modify(|existing| existing.push_str(&val))
+                            .or_insert(val);
+                    }
+                }
+            }
+            Ok(Event::End(e)) => {
+                let name = String::from_utf8_lossy(e.name().as_ref()).to_string();
+                if name == "Message" {
+                    in_msg = false;
+                    items.push(SmsItem {
+                        index: fields.remove("Index").unwrap_or_default(),
+                        phone: fields.remove("Phone").unwrap_or_default(),
+                        content: fields.remove("Content").unwrap_or_default(),
+                        date: fields.remove("Date").unwrap_or_default(),
+                        smstat: fields.remove("Smstat").unwrap_or_default(),
+                    });
+                } else {
+                    current_tag = None;
+                }
+            }
+            Ok(Event::Eof) => break,
+            Err(e) => return Err(format!("SMS XML 解析错误: {}", e)),
+            _ => {}
+        }
+        buf.clear();
+    }
+    Ok(items)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TEST_PASSWORD: &str = "hunter2";
+    const TEST_SALT_HEX: &str = "5c2f3a1b4d5e6f708192a3b4c5d6e7f8";
+    const TEST_ITERATIONS: u32 = 4096;
+    const TEST_FIRST_NONCE: &str =
+        "3f7a9c1d2e4b5a69c0d4e8f2a1b3c5d7e9f0a2b4c6d8e0f1a3b5c7d9e1f3a5b7";
+    const TEST_SERVER_NONCE: &str =
+        "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90";
+
+    #[test]
+    fn scram_client_proof_matches_huawei_swapped_hmac_vector() {
+        let proof = compute_client_proof(
+            TEST_PASSWORD,
+            TEST_SALT_HEX,
+            TEST_ITERATIONS,
+            TEST_FIRST_NONCE,
+            TEST_SERVER_NONCE,
+        )
+        .unwrap_or_default();
+        assert_eq!(
+            proof,
+            "3393ada34d1c4142ea11b9a7297864acb9a5894ec71209c7cd690dfd3835f680"
+        );
+        // 标准 RFC 5802 顺序（HMAC(key=stored_key, msg=auth_msg)）会得到另一个值：
+        // 断言不等于它，确保走的是华为的 swapped HMAC 顺序。
+        assert_ne!(
+            proof,
+            "bb8e3e0c50e1e722377330c4a669f27162e6f019105fe235359914f5471ede96"
+        );
+    }
+
+    #[test]
+    fn tokinfo_xml_entity_is_unescaped() {
+        let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<response>
+  <TokInfo>7XTYfFlWouS9+Xj31pJLSbwRS&#x2F;mk1LFx</TokInfo>
+  <SesInfo>c9749a6c0b4dc3f8</SesInfo>
+</response>"#;
+        let fields = parse_flat_xml(xml).unwrap_or_default();
+        assert_eq!(
+            fields.get("TokInfo").map(String::as_str),
+            Some("7XTYfFlWouS9+Xj31pJLSbwRS/mk1LFx")
+        );
+        assert_eq!(
+            fields.get("SesInfo").map(String::as_str),
+            Some("c9749a6c0b4dc3f8")
+        );
+    }
+
+    #[test]
+    fn sesinfo_gets_sessionid_prefix_when_missing() {
+        assert_eq!(
+            normalize_session_cookie("c9749a6c0b4dc3f8c76c61663c2415d7").as_deref(),
+            Some("SessionID=c9749a6c0b4dc3f8c76c61663c2415d7")
+        );
+        assert_eq!(
+            normalize_session_cookie("SessionID=c9749a6c0b4dc3f8c76c61663c2415d7").as_deref(),
+            Some("SessionID=c9749a6c0b4dc3f8c76c61663c2415d7")
+        );
+        assert_eq!(normalize_session_cookie("   "), None);
+    }
+
+    #[test]
+    fn request_verification_token_takes_first_of_hash_separated_values() {
+        assert_eq!(first_token("tokenA#tokenB#tokenC"), Some("tokenA"));
+        assert_eq!(first_token("#tokenA#tokenB"), Some("tokenA"));
+        assert_eq!(first_token("  #  tokenB # tokenC  "), Some("tokenB"));
+        assert_eq!(first_token(""), None);
+        assert_eq!(first_token("###"), None);
+    }
+
+    #[test]
+    fn session_error_codes_are_recognized() {
+        assert!(is_session_error("<error><code>125002</code></error>"));
+        assert!(is_session_error("<error><code>125003</code></error>"));
+        assert!(is_session_error("<error><code>100003</code></error>"));
+        assert!(!is_session_error("<error><code>100002</code></error>"));
+        assert!(!is_session_error("<response><code>0</code></response>"));
+    }
+
+    #[test]
+    fn login_without_password_is_rejected() {
+        let mut c = HuaweiClient::new("http://127.0.0.1:1".to_string(), "admin".to_string());
+        let err = c.login().err().unwrap_or_default();
+        assert!(err.contains("未登录"));
+        assert!(!c.is_logged_in());
+    }
+
+    #[test]
+    fn sms_list_parses_entities_and_multiple_messages() {
+        let xml = r#"<response>
+          <Messages>
+            <Message><Index>1</Index><Phone>10086</Phone><Content>a &amp; b</Content><Date>2026-01-01</Date><Smstat>1</Smstat></Message>
+            <Message><Index>2</Index><Phone>10010</Phone><Content>hi</Content><Date>2026-01-02</Date><Smstat>1</Smstat></Message>
+          </Messages>
+        </response>"#;
+        let items = parse_sms_list(xml).unwrap_or_default();
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].content, "a & b");
+        assert_eq!(items[0].phone, "10086");
+        assert_eq!(items[1].index, "2");
+    }
+}
