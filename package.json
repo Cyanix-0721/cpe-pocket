@@ -1,0 +1,15 @@
+{
+  "name": "cpe-pocket",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Lightweight Rust & Magisk on-demand web panel for Huawei/Brovi 5G CPE (H153-381)",
+  "scripts": {
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "prettier": "^3.6.2"
+  },
+  "packageManager": "pnpm@12.30.1"
+}

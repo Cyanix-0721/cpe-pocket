@@ -1,0 +1,77 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-musl
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install cargo-zigbuild and ziglang
+        run: |
+          python -m pip install "ziglang==0.17.1"
+          cargo install cargo-zigbuild --version 0.25.1 --locked
+
+      - name: Test
+        run: cargo test --locked
+
+      - name: Build aarch64 static binary
+        env:
+          CARGO_ZIGBUILD_PYTHON_PATH: python3
+        run: cargo zigbuild --release --locked --target aarch64-unknown-linux-musl
+
+      - name: Assemble Magisk module zip
+        run: |
+          set -euo pipefail
+          stage="dist/cpe-pocket-module"
+          rm -rf "$stage"
+          mkdir -p "$stage/bin"
+          install -m 0755 target/aarch64-unknown-linux-musl/release/cpe-pocket "$stage/bin/cpe-pocket"
+          install -m 0755 magisk-module/action.sh "$stage/action.sh"
+          install -m 0644 magisk-module/module.prop "$stage/module.prop"
+          install -m 0644 magisk-module/config.toml "$stage/config.toml"
+          install -m 0644 magisk-module/README.md "$stage/README.md"
+          if grep -q '^[[:space:]]*password[[:space:]]*=' "$stage/config.toml"; then
+            echo 'config.toml 不应包含 password 字段' >&2
+            exit 1
+          fi
+          file "$stage/bin/cpe-pocket"
+          (cd "$stage" && zip -9 -r "../../dist/cpe-pocket-${GITHUB_REF_NAME}-arm64-magisk.zip" .)
+
+      - name: Create source archive
+        run: |
+          set -euo pipefail
+          git archive --format=zip --prefix="cpe-pocket-${GITHUB_REF_NAME}/" -o "dist/cpe-pocket-${GITHUB_REF_NAME}-source.zip" HEAD
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: cpe-pocket-${{ github.ref_name }}-release
+          path: dist/*.zip
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "cpe-pocket $tag" --generate-notes
+          gh release upload "$tag" "dist/cpe-pocket-${tag}-arm64-magisk.zip" "dist/cpe-pocket-${tag}-source.zip" --clobber

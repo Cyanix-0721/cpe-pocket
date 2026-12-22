@@ -1,0 +1,11 @@
+# Prettier 忽略规则
+# 版本控制与依赖目录
+.git/
+node_modules/
+/target/
+
+# 交叉编译二进制
+/magisk-module/bin/
+
+# 本机配置（不入库也不格式化）
+/config.toml
