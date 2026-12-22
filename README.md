@@ -122,12 +122,11 @@ cargo zigbuild --release --target aarch64-unknown-linux-musl
 
 ## 5. GitHub Releases（自动发布）
 
-推 `v*` tag 会触发 [.github/workflows/release.yml](.github/workflows/release.yml)：跑测试、用 `cargo zigbuild` 编译 `aarch64-unknown-linux-musl` 静态二进制，并发布 GitHub Release。Release 除了 GitHub 自动附带的 Source code zip/tar.gz，还附带这两个资产：
+推 `v*` tag 会触发 [.github/workflows/release.yml](.github/workflows/release.yml)：跑测试、用 `cargo zigbuild` 编译 `aarch64-unknown-linux-musl` 静态二进制，并发布 GitHub Release。Release 附带一个可刷机的资产（源码用 GitHub 自动的 Source code zip/tar.gz）：
 
 | 文件                                | 内容                                      |
 | ----------------------------------- | ----------------------------------------- |
 | `cpe-pocket-<tag>-arm64-magisk.zip` | 可直接刷入的 ARM64 Magisk / KernelSU 模块 |
-| `cpe-pocket-<tag>-source.zip`       | 该 tag 的源码快照                         |
 
 `cpe-pocket-<tag>-arm64-magisk.zip` 解压后的目录（zip 根目录 = 模块目录）：
 

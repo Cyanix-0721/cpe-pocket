@@ -56,11 +56,6 @@ jobs:
           file "$stage/bin/cpe-pocket"
           (cd "$stage" && zip -9 -r "../../dist/cpe-pocket-${GITHUB_REF_NAME}-arm64-magisk.zip" .)
 
-      - name: Create source archive
-        run: |
-          set -euo pipefail
-          git archive --format=zip --prefix="cpe-pocket-${GITHUB_REF_NAME}/" -o "dist/cpe-pocket-${GITHUB_REF_NAME}-source.zip" HEAD
-
       - name: Upload workflow artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -76,4 +71,4 @@ jobs:
           extra=""
           case "$tag" in *-*) extra="--prerelease" ;; esac
           gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "cpe-pocket $tag" --generate-notes $extra
-          gh release upload "$tag" "dist/cpe-pocket-${tag}-arm64-magisk.zip" "dist/cpe-pocket-${tag}-source.zip" --clobber
+          gh release upload "$tag" "dist/cpe-pocket-${tag}-arm64-magisk.zip" --clobber
