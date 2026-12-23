@@ -177,7 +177,8 @@
       .speed-menu {
         position: absolute;
         z-index: 80;
-        top: calc(100% + 6px);
+        top: auto;
+        bottom: calc(100% + 6px);
         right: 0;
         width: max-content;
         max-width: min(280px, calc(100vw - 24px));
@@ -477,6 +478,25 @@
         gap: 8px;
         flex-wrap: wrap;
       }
+      .quick-switch-layout {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .quick-switch-layout .mode-bar {
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+      .quick-switch-links {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-left: auto;
+      }
       .toast {
         position: fixed;
         bottom: 18px;
@@ -501,6 +521,10 @@
         gap: 8px;
         flex-wrap: wrap;
         justify-content: flex-end;
+      }
+      .footer-actions button {
+        flex: 1 1 110px;
+        max-width: 220px;
       }
       .login-overlay {
         position: fixed;
@@ -586,6 +610,20 @@
         .metric {
           font-size: 1.22rem;
         }
+        .quick-switch-links {
+          justify-content: flex-start;
+          margin-left: 0;
+        }
+        .footer-actions {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+        .footer-actions button {
+          width: 100%;
+          max-width: none;
+          padding: 10px 4px;
+          font-size: 0.78rem;
+        }
         .help-overlay {
           align-items: flex-end;
           padding: 0;
@@ -636,50 +674,6 @@
       <div class="actions">
         <button id="pollBtn" type="button">自动刷新：开</button>
         <button class="primary" id="refreshBtn" type="button">立即刷新</button>
-        <a
-          class="button-link"
-          id="nativeLink"
-          href="#"
-          target="_blank"
-          rel="noopener noreferrer"
-          title="打开 CPE 原生管理后台（登录原生后台可能会使当前面板会话失效）"
-          aria-disabled="true"
-          >原生后台</a
-        >
-        <div class="speed-menu-wrap">
-          <button
-            id="speedBtn"
-            type="button"
-            aria-haspopup="menu"
-            aria-expanded="false"
-            aria-controls="speedMenu"
-          >
-            测速
-          </button>
-          <div class="speed-menu" id="speedMenu" role="menu" hidden>
-            <a
-              role="menuitem"
-              href="https://test.ustc.edu.cn/"
-              target="_blank"
-              rel="noopener noreferrer"
-              >中科大测速</a
-            >
-            <a
-              role="menuitem"
-              href="https://www.speedtest.net/"
-              target="_blank"
-              rel="noopener noreferrer"
-              >Speedtest.net</a
-            >
-            <a
-              role="menuitem"
-              href="https://speed.cloudflare.com/"
-              target="_blank"
-              rel="noopener noreferrer"
-              >Cloudflare Speed</a
-            >
-          </div>
-        </div>
         <button
           id="themeBtn"
           type="button"
@@ -696,7 +690,6 @@
             <path d="M21 12.8A8.5 8.5 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path>
           </svg>
         </button>
-        <button id="logoutBtn" type="button">退出登录</button>
       </div>
     </header>
 
@@ -993,20 +986,69 @@
       </div>
     </div>
 
-    <div class="card section">
+    <div class="card section quick-switch-card">
       <div class="section-head">
         <h2>快捷网络制式切换</h2>
       </div>
-      <div class="mode-bar">
-        <button type="button" data-mode="00" data-label="自动（5G/4G）">
-          自动（5G/4G）
-        </button>
-        <button type="button" data-mode="08" data-label="仅 5G">仅 5G</button>
-        <button type="button" data-mode="03" data-label="仅 4G">仅 4G</button>
+      <div class="quick-switch-layout">
+        <div class="mode-bar">
+          <button type="button" data-mode="00" data-label="自动（5G/4G）">
+            自动（5G/4G）
+          </button>
+          <button type="button" data-mode="08" data-label="仅 5G">仅 5G</button>
+          <button type="button" data-mode="03" data-label="仅 4G">仅 4G</button>
+        </div>
+        <div class="quick-switch-links">
+          <a
+            class="button-link"
+            id="nativeLink"
+            href="#"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="打开 CPE 原生管理后台（登录原生后台可能会使当前面板会话失效）"
+            aria-disabled="true"
+            >原生后台</a
+          >
+          <div class="speed-menu-wrap">
+            <button
+              id="speedBtn"
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded="false"
+              aria-controls="speedMenu"
+            >
+              测速
+            </button>
+            <div class="speed-menu" id="speedMenu" role="menu" hidden>
+              <a
+                role="menuitem"
+                href="https://test.ustc.edu.cn/"
+                target="_blank"
+                rel="noopener noreferrer"
+                >中科大测速</a
+              >
+              <a
+                role="menuitem"
+                href="https://www.speedtest.net/"
+                target="_blank"
+                rel="noopener noreferrer"
+                >Speedtest.net</a
+              >
+              <a
+                role="menuitem"
+                href="https://speed.cloudflare.com/"
+                target="_blank"
+                rel="noopener noreferrer"
+                >Cloudflare Speed</a
+              >
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 
     <div class="footer-actions section">
+      <button id="logoutBtn" type="button">退出登录</button>
       <button class="danger" id="rebootBtn" type="button">重启 CPE</button>
       <button id="shutdownBtn" type="button">停止本服务</button>
     </div>
