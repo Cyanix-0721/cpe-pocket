@@ -58,7 +58,7 @@ cpe-pocket/
 3. 浏览器打开 `http://127.0.0.1:8088`，在登录页输入 CPE 管理密码。
 
 > 工具版本由项目根目录的 `.mise.toml` 声明（`rust = "stable"`），首次使用先跑 `mise install`。
-> 若 Windows 未安装 MSVC，可使用 GNU host 工具链（`rustup run <gnu-toolchain> cargo test`；`mise exec` 若注入 msvc host，请显式切回 GNU host）。
+> 若 Windows 未安装 MSVC，可在项目根建 `.mise.local.toml` 覆盖 `RUSTUP_TOOLCHAIN` 为本机的 GNU host 工具链（该文件已在 `.gitignore` 中忽略）；或单次运行 `rustup run <gnu-toolchain> cargo test`。
 
 ### 配置项（config.toml）
 
