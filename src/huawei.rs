@@ -5,7 +5,6 @@ use pbkdf2::pbkdf2_hmac;
 use quick_xml::events::Event;
 use quick_xml::Reader;
 use rand::RngCore;
-use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::time::Duration;
@@ -33,15 +32,6 @@ impl ScramError {
 struct ScramProof {
     client_proof: String,
     expected_server_signature: String,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct SmsItem {
-    pub index: String,
-    pub phone: String,
-    pub content: String,
-    pub date: String,
-    pub smstat: String,
 }
 
 pub struct HuaweiClient {
@@ -379,15 +369,6 @@ impl HuaweiClient {
         }))
     }
 
-    pub fn get_sms_list(&mut self, count: u32) -> Result<Vec<SmsItem>, String> {
-        let req_xml = format!(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><request><PageIndex>1</PageIndex><ReadCount>{}</ReadCount><BoxType>1</BoxType><SortType>0</SortType><Ascending>0</Ascending><UnreadPreferred>0</UnreadPreferred></request>",
-            count
-        );
-        let resp = self.auth_post_raw("/api/sms/sms-list", &req_xml)?;
-        parse_sms_list(&resp)
-    }
-
     pub fn set_network_mode(
         &mut self,
         network_mode: &str,
@@ -596,64 +577,6 @@ fn parse_flat_xml(xml: &str) -> Result<HashMap<String, String>, String> {
     Ok(out)
 }
 
-fn parse_sms_list(xml: &str) -> Result<Vec<SmsItem>, String> {
-    let mut reader = Reader::from_str(xml);
-    reader.config_mut().trim_text(true);
-    let mut buf = Vec::new();
-    let mut items = Vec::new();
-    let mut in_msg = false;
-    let mut current_tag: Option<String> = None;
-    let mut fields: HashMap<String, String> = HashMap::new();
-
-    loop {
-        match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(e)) => {
-                let name = String::from_utf8_lossy(e.name().as_ref()).to_string();
-                if name == "Message" {
-                    in_msg = true;
-                    fields.clear();
-                } else if in_msg {
-                    current_tag = Some(name);
-                }
-            }
-            Ok(Event::Text(e)) => {
-                if in_msg {
-                    if let Some(ref tag) = current_tag {
-                        let val = e
-                            .unescape()
-                            .map_err(|err| format!("SMS XML 转义解析失败: {}", err))?
-                            .into_owned();
-                        fields
-                            .entry(tag.clone())
-                            .and_modify(|existing| existing.push_str(&val))
-                            .or_insert(val);
-                    }
-                }
-            }
-            Ok(Event::End(e)) => {
-                let name = String::from_utf8_lossy(e.name().as_ref()).to_string();
-                if name == "Message" {
-                    in_msg = false;
-                    items.push(SmsItem {
-                        index: fields.remove("Index").unwrap_or_default(),
-                        phone: fields.remove("Phone").unwrap_or_default(),
-                        content: fields.remove("Content").unwrap_or_default(),
-                        date: fields.remove("Date").unwrap_or_default(),
-                        smstat: fields.remove("Smstat").unwrap_or_default(),
-                    });
-                } else {
-                    current_tag = None;
-                }
-            }
-            Ok(Event::Eof) => break,
-            Err(e) => return Err(format!("SMS XML 解析错误: {}", e)),
-            _ => {}
-        }
-        buf.clear();
-    }
-    Ok(items)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -778,20 +701,5 @@ mod tests {
         let err = c.login().err().unwrap_or_default();
         assert!(err.contains("未登录"));
         assert!(!c.is_logged_in());
-    }
-
-    #[test]
-    fn sms_list_parses_entities_and_multiple_messages() {
-        let xml = r#"<response>
-          <Messages>
-            <Message><Index>1</Index><Phone>10086</Phone><Content>a &amp; b</Content><Date>2026-01-01</Date><Smstat>1</Smstat></Message>
-            <Message><Index>2</Index><Phone>10010</Phone><Content>hi</Content><Date>2026-01-02</Date><Smstat>1</Smstat></Message>
-          </Messages>
-        </response>"#;
-        let items = parse_sms_list(xml).unwrap_or_default();
-        assert_eq!(items.len(), 2);
-        assert_eq!(items[0].content, "a & b");
-        assert_eq!(items[0].phone, "10086");
-        assert_eq!(items[1].index, "2");
     }
 }

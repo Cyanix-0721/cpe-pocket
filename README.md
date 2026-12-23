@@ -1,6 +1,6 @@
 # cpe-pocket
 
-面向 **鸿蒙智选 Brovi 5G CPE 5s（H153-381，已验证固件 `4.0.0.5(H6619SP4C233)`）** 的超轻量、离线、按需启停第三方 Web 管理面板。
+面向 **鸿蒙智选 Brovi 5G CPE 5s（H153-381，已验证固件 `4.0.0.5(H6619SP4C233)` / `4.0.0.5(H6623SP2C233)`）** 的超轻量、离线、按需启停第三方 Web 管理面板。
 
 纯 Rust 同步架构，单个静态二进制：可放进 Magisk / KernelSU 模块在已 Root 的 Android 手机上运行，也支持 Windows / Linux / macOS 本地调试。
 
@@ -11,7 +11,8 @@
 - **低功耗按需运行**：默认 600 秒无请求自动退出；也可在网页里点「停止本服务」立刻退出。
 - **安全默认值**：默认只监听 `127.0.0.1:8088`；日志不打印密码、`clientproof`、Cookie 或 `__RequestVerificationToken`。
 - **面板登录**：CPE 管理密码不写进 `config.toml`，打开面板在登录页输入；密码只留在面板进程内存，重启面板后需重输（不落盘）。
-- **亮 / 暗双主题 UI**（右上角按钮切换，localStorage 记住）：按当前网络类型在 NR / LTE 字段间切换（5G 用 nrrsrp/nrsinr/nrrsrq，回落到 4G 用 rsrp/sinr/rsrq）；5G 信号（RSRP / SINR / RSRQ + 信号条 + 评级）、最近 60 秒 RSRP / SINR 趋势折线（带强度分级带、刻度与当前值）、实时速率、累计流量、频段 / ARFCN / 带宽 / PCI / CellID / 网络类型、设备信息（IMEI / ICCID / MAC 打码）、短信收件箱、网络模式切换、重启与停止服务。
+- **亮 / 暗双主题 UI**（右上角按钮切换，localStorage 记住）：按当前网络类型在 NR / LTE 字段间切换（5G 用 nrrsrp/nrsinr/nrrsrq，回落到 4G 用 rsrp/sinr/rsrq）；5G 信号（RSRP / SINR / RSRQ + 信号条 + 评级）、最近 60 秒 RSRP / SINR 趋势折线（带强度分级带、刻度与当前值）、实时速率、累计流量、频段 / ARFCN / 带宽 / PCI / CellID / 网络类型、设备信息（IMEI / ICCID / MAC 打码）、网络模式切换、重启与停止服务。
+- **不提供短信功能**（受运营商 IMS 短信通道与 CPE 固件限制，实测联通/电信在 4G/5G 下均无法收发）。
 
 ## 目录结构
 
@@ -76,7 +77,6 @@ cpe-pocket/
 | ---------------- | ---- | ------------------------------------------------------------------------ |
 | `/`              | GET  | 返回嵌入的 `web/index.html`                                              |
 | `/api/dashboard` | GET  | 聚合设备信息、信号指标、实时速率、流量、网络模式与当前运营商             |
-| `/api/sms`       | GET  | 获取短信列表（收件箱，最近 20 条）                                       |
 | `/api/net-mode`  | POST | 切换网络模式（JSON：`{"network_mode":"00"}`）                            |
 | `/api/reboot`    | POST | 重启 CPE（前端有确认）                                                   |
 | `/api/shutdown`  | POST | 主动优雅退出当前面板进程                                                 |
@@ -91,7 +91,7 @@ cargo test
 ```
 
 覆盖：SCRAM-SHA256 clientproof 与服务端 `serversignature` 已知向量（验证 swapped HMAC 顺序）、常量时间比较、`serversignature` 缺失或错误时拒绝、`TokInfo` 的 `&#x2F;` 实体解转义、
-`SesInfo` 自动补全 `SessionID=` 前缀、`#` 分隔 `__RequestVerificationToken` 解析，以及会话错误码与短信解析。
+`SesInfo` 自动补全 `SessionID=` 前缀、`#` 分隔 `__RequestVerificationToken` 解析，以及会话错误码解析。
 
 ## 代码格式化（Prettier）
 

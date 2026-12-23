@@ -222,21 +222,6 @@ fn main() {
                     }
                 }
             }
-            (Method::Get, "/api/sms") => {
-                let result = {
-                    let mut c = lock_client(&client);
-                    c.get_sms_list(20)
-                };
-                match result {
-                    Ok(list) => {
-                        let body = serde_json::json!({ "messages": list }).to_string();
-                        let _ = request.respond(json_resp(200, body));
-                    }
-                    Err(e) => {
-                        let _ = request.respond(error_resp(api_error_status(&e), &e));
-                    }
-                }
-            }
             (Method::Post, "/api/net-mode") => {
                 let mut content = String::new();
                 if let Err(e) = request.as_reader().read_to_string(&mut content) {
