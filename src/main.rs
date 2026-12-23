@@ -168,7 +168,11 @@ fn main() {
             }
             (Method::Get, "/api/session") => {
                 let authenticated = lock_client(&client).is_logged_in();
-                let body = serde_json::json!({ "authenticated": authenticated }).to_string();
+                let body = serde_json::json!({
+                    "authenticated": authenticated,
+                    "cpe_url": cfg.cpe_url.as_str()
+                })
+                .to_string();
                 let _ = request.respond(json_resp(200, body));
             }
             (Method::Post, "/api/login") => {

@@ -90,6 +90,10 @@
         gap: 12px;
         flex-wrap: wrap;
       }
+      .title {
+        flex: 1 1 220px;
+        min-width: 0;
+      }
       .title h1 {
         font-size: 1.15rem;
         font-weight: 600;
@@ -101,8 +105,12 @@
       }
       .actions {
         display: flex;
-        gap: 8px;
+        justify-content: flex-end;
+        align-items: center;
+        flex: 1 1 auto;
         flex-wrap: wrap;
+        gap: 8px;
+        min-width: 0;
       }
       button {
         background: var(--card);
@@ -137,6 +145,62 @@
         background: var(--red);
         border-color: var(--red);
         color: #fff;
+      }
+      .button-link {
+        display: inline-flex;
+        align-items: center;
+        padding: 8px 12px;
+        border: 1px solid var(--card-border);
+        border-radius: 8px;
+        background: var(--card);
+        color: var(--text);
+        font-size: 0.82rem;
+        text-decoration: none;
+        cursor: pointer;
+        transition:
+          border-color 0.15s ease,
+          background 0.15s ease;
+      }
+      .button-link:hover,
+      .button-link:focus-visible {
+        border-color: var(--accent);
+        color: var(--text);
+      }
+      .button-link[aria-disabled='true'] {
+        opacity: 0.45;
+        pointer-events: none;
+      }
+      .speed-menu-wrap {
+        position: relative;
+        display: inline-flex;
+      }
+      .speed-menu {
+        position: absolute;
+        z-index: 80;
+        top: calc(100% + 6px);
+        right: 0;
+        width: max-content;
+        max-width: min(280px, calc(100vw - 24px));
+        padding: 6px;
+        border: 1px solid var(--card-border);
+        border-radius: 10px;
+        background: var(--card);
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+      }
+      .speed-menu a {
+        display: block;
+        padding: 8px 10px;
+        border-radius: 6px;
+        color: var(--text);
+        font-size: 0.82rem;
+        text-decoration: none;
+        white-space: nowrap;
+      }
+      .speed-menu a:hover,
+      .speed-menu a:focus-visible {
+        background: var(--kv-bg);
+        outline: 2px solid var(--accent);
+        outline-offset: -2px;
       }
       .banner {
         background: rgba(239, 68, 68, 0.12);
@@ -507,6 +571,14 @@
       :root[data-theme='light'] #themeBtn .theme-moon {
         display: none;
       }
+      @media (max-width: 640px) {
+        .title {
+          flex-basis: 100%;
+        }
+        .actions {
+          flex-basis: 100%;
+        }
+      }
       @media (max-width: 480px) {
         body {
           padding: 12px;
@@ -564,6 +636,50 @@
       <div class="actions">
         <button id="pollBtn" type="button">自动刷新：开</button>
         <button class="primary" id="refreshBtn" type="button">立即刷新</button>
+        <a
+          class="button-link"
+          id="nativeLink"
+          href="#"
+          target="_blank"
+          rel="noopener noreferrer"
+          title="打开 CPE 原生管理后台（登录原生后台可能会使当前面板会话失效）"
+          aria-disabled="true"
+          >原生后台</a
+        >
+        <div class="speed-menu-wrap">
+          <button
+            id="speedBtn"
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded="false"
+            aria-controls="speedMenu"
+          >
+            测速
+          </button>
+          <div class="speed-menu" id="speedMenu" role="menu" hidden>
+            <a
+              role="menuitem"
+              href="https://test.ustc.edu.cn/"
+              target="_blank"
+              rel="noopener noreferrer"
+              >中科大测速</a
+            >
+            <a
+              role="menuitem"
+              href="https://www.speedtest.net/"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Speedtest.net</a
+            >
+            <a
+              role="menuitem"
+              href="https://speed.cloudflare.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Cloudflare Speed</a
+            >
+          </div>
+        </div>
         <button
           id="themeBtn"
           type="button"
@@ -1046,6 +1162,7 @@
       function openHelp(key, trigger) {
         const info = PARAM_HELP[key];
         if (!info) return;
+        closeSpeedMenu();
         document.getElementById('helpTitle').textContent = info.title;
         document.getElementById('helpMeaning').textContent = info.meaning;
         document.getElementById('helpGuide').textContent = info.guide;
@@ -1151,10 +1268,23 @@
         }
       }
 
+      function setCpeUrl(url) {
+        const link = document.getElementById('nativeLink');
+        const trimmed = String(url || '').trim();
+        if (trimmed) {
+          link.href = trimmed;
+          link.removeAttribute('aria-disabled');
+        } else {
+          link.href = '#';
+          link.setAttribute('aria-disabled', 'true');
+        }
+      }
+
       async function initSession() {
         try {
           const res = await fetch('/api/session', { cache: 'no-store' });
           const data = await res.json();
+          setCpeUrl(data.cpe_url);
           if (data.authenticated) {
             enterApp();
             return;
@@ -1882,6 +2012,50 @@
           first.focus();
         }
       });
+
+      const speedBtn = document.getElementById('speedBtn');
+      const speedMenu = document.getElementById('speedMenu');
+
+      function closeSpeedMenu() {
+        if (speedMenu.hidden) return;
+        speedMenu.hidden = true;
+        speedBtn.setAttribute('aria-expanded', 'false');
+      }
+
+      speedBtn.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        if (speedMenu.hidden) {
+          speedMenu.hidden = false;
+          speedBtn.setAttribute('aria-expanded', 'true');
+        } else {
+          closeSpeedMenu();
+        }
+      });
+      document.addEventListener('click', function (ev) {
+        if (
+          !speedMenu.hidden &&
+          !speedMenu.contains(ev.target) &&
+          ev.target !== speedBtn
+        ) {
+          closeSpeedMenu();
+        }
+      });
+      document.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Escape' && !speedMenu.hidden) {
+          ev.preventDefault();
+          closeSpeedMenu();
+          speedBtn.focus();
+        }
+      });
+      speedMenu.addEventListener('click', function (ev) {
+        if (ev.target.closest('a')) closeSpeedMenu();
+      });
+      document
+        .getElementById('nativeLink')
+        .addEventListener('click', function (ev) {
+          if (this.getAttribute('aria-disabled') === 'true')
+            ev.preventDefault();
+        });
 
       document.getElementById('pollBtn').addEventListener('click', togglePoll);
       document
