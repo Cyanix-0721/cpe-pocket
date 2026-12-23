@@ -204,6 +204,23 @@
         color: var(--red);
         border-color: rgba(239, 68, 68, 0.45);
       }
+      .rf-rank {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        margin-bottom: 10px;
+        color: var(--muted);
+        font-size: 0.78rem;
+      }
+      .rf-rank strong {
+        color: var(--text);
+        font-size: 1.55rem;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+      .rf-rank small {
+        font-size: 0.68rem;
+      }
       .trend-card canvas {
         display: block;
         width: 100%;
@@ -483,6 +500,34 @@
       </div>
     </div>
 
+    <div class="card section rf-card">
+      <div class="section-head">
+        <h2>5G 射频详情</h2>
+      </div>
+      <div class="rf-rank">
+        <span>RANK <small>（MIMO 层数）</small></span>
+        <strong id="nrRank">--</strong>
+      </div>
+      <div class="kv-grid">
+        <div class="kv">
+          <span>CQI（信道质量）</span><strong id="cqiValue">--</strong>
+        </div>
+        <div class="kv">
+          <span>上行 MCS</span><strong id="ulMcs">--</strong>
+        </div>
+        <div class="kv">
+          <span>下行 MCS</span><strong id="dlMcs">--</strong>
+        </div>
+        <div class="kv"><span>PLMN</span><strong id="plmnCode">--</strong></div>
+        <div class="kv">
+          <span>PCI / Cell ID</span><strong id="cellInfo">--</strong>
+        </div>
+        <div class="kv">
+          <span>NR BLER</span><strong id="nrBler">--</strong>
+        </div>
+      </div>
+    </div>
+
     <div class="card section trend-card">
       <div class="section-head">
         <h2>信号趋势（最近 60 秒）</h2>
@@ -520,9 +565,6 @@
           <span>信道带宽</span><strong id="bandwidth">--</strong>
         </div>
         <div class="kv">
-          <span>PCI / Cell ID</span><strong id="cellInfo">--</strong>
-        </div>
-        <div class="kv">
           <span>网络模式</span><strong id="netModeCode">--</strong>
         </div>
         <div class="kv">
@@ -535,7 +577,18 @@
           <span>SIM 状态</span><strong id="simState">--</strong>
         </div>
         <div class="kv"><span>APN</span><strong id="apn">--</strong></div>
-        <div class="kv"><span>WAN IP</span><strong id="wanIp">--</strong></div>
+        <div class="kv">
+          <span>WAN IPv4</span><strong id="wanIp">--</strong>
+        </div>
+        <div class="kv">
+          <span>WAN IPv6</span><strong id="wanIpv6">--</strong>
+        </div>
+        <div class="kv">
+          <span>本机号码</span><strong id="msisdn">--</strong>
+        </div>
+        <div class="kv">
+          <span>开机时长</span><strong id="uptime">--</strong>
+        </div>
       </div>
       <div class="kv-grid">
         <div class="kv">
@@ -623,6 +676,16 @@
         '00': '自动（5G/4G）',
         '08': '仅 5G',
         '03': '仅 4G',
+      };
+      const PLMN_NAMES = {
+        46000: '移动',
+        46002: '移动',
+        46004: '移动',
+        46007: '移动',
+        46008: '移动',
+        46001: '联通',
+        46011: '电信',
+        46015: '广电',
       };
 
       function applyTheme(theme) {
@@ -811,6 +874,42 @@
         if (!s) return '--';
         if (s.length <= 6) return s[0] + '***' + s[s.length - 1];
         return s.slice(0, 3) + '****' + s.slice(-4);
+      }
+
+      function fmtUptime(seconds) {
+        const n = Number(seconds);
+        if (!isFinite(n) || n < 0) return '--';
+        const d = Math.floor(n / 86400);
+        const h = Math.floor((n % 86400) / 3600);
+        const m = Math.floor((n % 3600) / 60);
+        if (d > 0) return d + '天' + (h > 0 ? h + '小时' : '');
+        if (h > 0) return h + '小时' + (m > 0 ? m + '分' : '');
+        if (m > 0) return m + '分';
+        return Math.floor(n) + '秒';
+      }
+
+      function maskMsisdn(value) {
+        const s = String(value || '').trim();
+        if (!s) return '--';
+        const digits = s.replace(/\D/g, '');
+        if (!digits) return '--';
+        let cc = '';
+        let national = digits;
+        if (digits.length >= 13 && digits.indexOf('86') === 0) {
+          cc = '+86 ';
+          national = digits.slice(2);
+        } else if (s.charAt(0) === '+') {
+          cc = '+';
+        }
+        if (national.length <= 4) return '****' + national.slice(-4);
+        return cc + national.slice(0, 3) + '****' + national.slice(-4);
+      }
+
+      function fmtPlmn(code, fallbackName) {
+        const c = String(code || '').trim();
+        if (!c) return '--';
+        const name = PLMN_NAMES[c] || fallbackName || '';
+        return name ? c + '（' + name + '）' : c;
       }
 
       function parseBandInfo(sig) {
@@ -1105,6 +1204,14 @@
           const lteRsrpVal = stripSignalUnit(pick(sig, ['rsrp'])) || '';
           const lteSinrVal = stripSignalUnit(pick(sig, ['sinr'])) || '--';
           const lteRsrqVal = pick(sig, ['rsrq']) || '--';
+          const cqiShow = pick(data, ['cqi']) || '--';
+          const ulMcsShow = pick(data, ['ul_mcs']) || '--';
+          const dlMcsShow = pick(data, ['dl_mcs']) || '--';
+          const nrRankShow =
+            pick(data, ['nr_rank']) || pick(sig, ['nrrank']) || '--';
+          const nrBlerShow =
+            pick(data, ['nr_bler']) || pick(sig, ['nrbler']) || '--';
+          const plmnCodeShow = pick(data, ['plmn_code']) || pick(sig, ['plmn']);
 
           // H153-381 的 CurrentNetworkTypeEx 是 111（NR），不在旧枚举里：
           // 只要 NR 专属信号字段有值，就按 5G 制式走。
@@ -1178,6 +1285,16 @@
             ' / ' +
             (pick(sig, ['cell_id', 'cellid']) || '--');
 
+          document.getElementById('nrRank').textContent = nrRankShow;
+          document.getElementById('cqiValue').textContent = cqiShow;
+          document.getElementById('ulMcs').textContent = ulMcsShow;
+          document.getElementById('dlMcs').textContent = dlMcsShow;
+          document.getElementById('nrBler').textContent = nrBlerShow;
+          document.getElementById('plmnCode').textContent = fmtPlmn(
+            plmnCodeShow,
+            pick(plmn, ['ShortName', 'FullName'])
+          );
+
           const netMode = pick(nm, ['NetworkMode']) || '--';
           document.getElementById('netModeCode').textContent =
             NETWORK_MODE_NAMES[netMode] || netMode;
@@ -1205,7 +1322,9 @@
             pick(dev, ['apn', 'APN']) ||
             '--';
           document.getElementById('wanIp').textContent =
+            pick(data, ['wan_ip']) ||
             pick(dev, [
+              'SecondWanIPAddress',
               'WanIPAddress',
               'WANIPAddress',
               'WanIpAddress',
@@ -1213,6 +1332,15 @@
             ]) ||
             pick(st, ['WanIPAddress', 'WANIPAddress']) ||
             '--';
+          document.getElementById('wanIpv6').textContent =
+            pick(data, ['wan_ipv6']) ||
+            pick(dev, ['SecondWanIPv6Address', 'WanIPv6Address']) ||
+            '--';
+          document.getElementById('msisdn').textContent = maskMsisdn(
+            pick(data, ['msisdn']) || pick(dev, ['Msisdn', 'MSISDN'])
+          );
+          document.getElementById('uptime').textContent =
+            data.uptime_secs == null ? '--' : fmtUptime(data.uptime_secs);
 
           document.getElementById('devModel').textContent =
             pick(dev, ['DeviceName']) || '--';

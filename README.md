@@ -13,6 +13,7 @@
 - **面板登录**：CPE 管理密码不写进 `config.toml`，打开面板在登录页输入；密码只留在面板进程内存，重启面板后需重输（不落盘）。
 - **亮 / 暗双主题 UI**（右上角按钮切换，localStorage 记住）：按当前网络类型在 NR / LTE 字段间切换（5G 用 nrrsrp/nrsinr/nrrsrq，回落到 4G 用 rsrp/sinr/rsrq）；5G 信号（RSRP / SINR / RSRQ + 信号条 + 评级）、最近 60 秒 RSRP / SINR 趋势折线（带强度分级带、刻度与当前值）、实时速率、累计流量、频段 / ARFCN / 带宽 / PCI / CellID / 网络类型、设备信息（IMEI / ICCID / MAC 打码）、网络模式切换、重启与停止服务。
 - **不提供短信功能**（受运营商 IMS 短信通道与 CPE 固件限制，实测联通/电信在 4G/5G 下均无法收发）。
+- **5G 射频与设备字段**：5G RANK / CQI / 上下行 MCS、PLMN、蜂窝 WAN IPv4/IPv6、开机时长及默认打码的本机号码。
 
 ## 目录结构
 
@@ -170,6 +171,10 @@ cpe-pocket-<tag>-arm64-magisk.zip
 `update.json` 每次 Release 后由 workflow 自动写成该 tag 的 `version` / `versionCode` / `zipUrl` / `changelog` 并提交回 main。发新版时记得把 `magisk-module/module.prop` 的 `versionCode` 加 1——只有它决定新旧。 提交身份为仓库维护者（release workflow 的 git 用户/邮箱）。
 
 发布：`git tag v0.0.3-alpha && git push origin v0.0.3-alpha`。
+
+## 已知限制
+
+- 不提供短信功能（受运营商 IMS 短信通道与 CPE 固件限制，实测联通/电信在 4G/5G 下均无法收发）。
 
 ## 安全说明
 

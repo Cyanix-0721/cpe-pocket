@@ -359,13 +359,36 @@ impl HuaweiClient {
         let net_mode = self.auth_get_flat("/api/net/net-mode")?;
         let device = self.auth_get_flat("/api/device/information")?;
 
+        // 实机 H153-381 的 5G 射频字段（NR 优先，LTE 回退）。
+        let nr_rank = normalized_field(&signal, &["nrrank"]);
+        let cqi = normalize_cqi(&signal);
+        let ul_mcs = normalize_mcs_from_signal(&signal, "nrulmcs", "ul_mcs");
+        let dl_mcs = normalize_mcs_from_signal(&signal, "nrdlmcs", "dl_mcs");
+        let plmn_code = normalized_field(&signal, &["plmn"]);
+        let nr_bler = normalized_field(&signal, &["nrbler"]);
+        // 实机 WanIPAddress/WanIPv6Address 为空，蜂窝地址在 SecondWan*Address。
+        let wan_ip = normalized_field(&device, &["SecondWanIPAddress", "WanIPAddress"]);
+        let wan_ipv6 = normalized_field(&device, &["SecondWanIPv6Address", "WanIPv6Address"]);
+        let msisdn = normalize_msisdn(&normalized_field(&device, &["Msisdn", "MSISDN"]));
+        let uptime_secs = parse_uptime_secs(&normalized_field(&device, &["uptime", "Uptime"]));
+
         Ok(serde_json::json!({
             "signal": signal,
             "traffic": traffic,
             "status": status,
             "plmn": plmn,
             "net_mode": net_mode,
-            "device": device
+            "device": device,
+            "nr_rank": nr_rank,
+            "cqi": cqi,
+            "ul_mcs": ul_mcs,
+            "dl_mcs": dl_mcs,
+            "plmn_code": plmn_code,
+            "nr_bler": nr_bler,
+            "wan_ip": wan_ip,
+            "wan_ipv6": wan_ipv6,
+            "msisdn": msisdn,
+            "uptime_secs": uptime_secs
         }))
     }
 
@@ -577,6 +600,91 @@ fn parse_flat_xml(xml: &str) -> Result<HashMap<String, String>, String> {
     Ok(out)
 }
 
+/// 取第一个非空字段并做 trim；同时把 NA/N/A/-- 这类占位归一化成空串。
+fn normalized_field(fields: &HashMap<String, String>, keys: &[&str]) -> String {
+    for key in keys {
+        if let Some(value) = fields.get(*key) {
+            let trimmed = value.trim();
+            if trimmed.is_empty()
+                || trimmed.eq_ignore_ascii_case("na")
+                || trimmed.eq_ignore_ascii_case("n/a")
+                || trimmed == "--"
+            {
+                continue;
+            }
+            return trimmed.to_string();
+        }
+    }
+    String::new()
+}
+
+fn normalize_cqi(signal: &HashMap<String, String>) -> String {
+    let (first, second) = if !normalized_field(signal, &["nrcqi0"]).is_empty()
+        || !normalized_field(signal, &["nrcqi1"]).is_empty()
+    {
+        ("nrcqi0", "nrcqi1")
+    } else {
+        ("cqi0", "cqi1")
+    };
+    let a = normalized_field(signal, &[first]);
+    let b = normalized_field(signal, &[second]);
+    match (a.is_empty(), b.is_empty()) {
+        (true, true) => String::new(),
+        (false, true) => a,
+        (true, false) => b,
+        (false, false) => format!("{} / {}", a, b),
+    }
+}
+
+/// 华为 MCS 串形如 NRmcsUpCarrier1:20 / NRmcsDownCarrier1Code0:4 NRmcsDownCarrier1Code1:NA。
+/// 取冒号后的值，跳过 NA，多个有效值用 " / " 连接。
+fn normalize_mcs(raw: &str) -> String {
+    let values: Vec<&str> = raw
+        .split_whitespace()
+        .filter_map(|token| {
+            let value = token
+                .rsplit_once(':')
+                .map(|(_, v)| v)
+                .unwrap_or(token)
+                .trim();
+            if value.is_empty()
+                || value.eq_ignore_ascii_case("na")
+                || value.eq_ignore_ascii_case("n/a")
+            {
+                None
+            } else {
+                Some(value)
+            }
+        })
+        .collect();
+    values.join(" / ")
+}
+
+fn normalize_mcs_from_signal(
+    signal: &HashMap<String, String>,
+    nr_key: &str,
+    lte_key: &str,
+) -> String {
+    let nr_value = normalized_field(signal, &[nr_key]);
+    if !nr_value.is_empty() {
+        return normalize_mcs(&nr_value);
+    }
+    normalize_mcs(&normalized_field(signal, &[lte_key]))
+}
+
+fn normalize_msisdn(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed == "--" {
+        String::new()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+fn parse_uptime_secs(raw: &str) -> Option<u64> {
+    raw.trim().parse::<u64>().ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -701,5 +809,88 @@ mod tests {
         let err = c.login().err().unwrap_or_default();
         assert!(err.contains("未登录"));
         assert!(!c.is_logged_in());
+    }
+    #[test]
+    fn mcs_extraction_handles_nr_and_lte_formats_and_na() {
+        assert_eq!(normalize_mcs("NRmcsUpCarrier1:20"), "20");
+        assert_eq!(
+            normalize_mcs("NRmcsDownCarrier1Code0:4 NRmcsDownCarrier1Code1:NA"),
+            "4"
+        );
+        assert_eq!(
+            normalize_mcs("NRmcsDownCarrier1Code0:4 NRmcsDownCarrier1Code1:6"),
+            "4 / 6"
+        );
+        assert_eq!(normalize_mcs("NA"), "");
+        assert_eq!(normalize_mcs(""), "");
+        let sig = HashMap::from([
+            ("nrulmcs".to_string(), "NRmcsUpCarrier1:20".to_string()),
+            (
+                "nrdlmcs".to_string(),
+                "NRmcsDownCarrier1Code0:4 NRmcsDownCarrier1Code1:NA".to_string(),
+            ),
+        ]);
+        assert_eq!(normalize_mcs_from_signal(&sig, "nrulmcs", "ul_mcs"), "20");
+        assert_eq!(normalize_mcs_from_signal(&sig, "nrdlmcs", "dl_mcs"), "4");
+        let lte = HashMap::from([("ul_mcs".to_string(), "17".to_string())]);
+        assert_eq!(normalize_mcs_from_signal(&lte, "nrulmcs", "ul_mcs"), "17");
+    }
+
+    #[test]
+    fn cqi_prefers_nr_pair_and_falls_back_to_lte() {
+        let nr = HashMap::from([
+            ("nrcqi0".to_string(), "12".to_string()),
+            ("nrcqi1".to_string(), "10".to_string()),
+            ("cqi0".to_string(), "9".to_string()),
+        ]);
+        assert_eq!(normalize_cqi(&nr), "12 / 10");
+        let lte = HashMap::from([("cqi0".to_string(), "9".to_string())]);
+        assert_eq!(normalize_cqi(&lte), "9");
+        assert_eq!(normalize_cqi(&HashMap::new()), "");
+    }
+
+    #[test]
+    fn wan_address_prefers_second_field_and_falls_back() {
+        let device = HashMap::from([
+            ("WanIPAddress".to_string(), "".to_string()),
+            ("SecondWanIPAddress".to_string(), "10.0.0.8".to_string()),
+            ("WanIPv6Address".to_string(), "".to_string()),
+            ("SecondWanIPv6Address".to_string(), "2409::1".to_string()),
+        ]);
+        assert_eq!(
+            normalized_field(&device, &["SecondWanIPAddress", "WanIPAddress"]),
+            "10.0.0.8"
+        );
+        assert_eq!(
+            normalized_field(&device, &["SecondWanIPv6Address", "WanIPv6Address"]),
+            "2409::1"
+        );
+        let fallback = HashMap::from([("WanIPAddress".to_string(), "10.0.0.9".to_string())]);
+        assert_eq!(
+            normalized_field(&fallback, &["SecondWanIPAddress", "WanIPAddress"]),
+            "10.0.0.9"
+        );
+    }
+
+    #[test]
+    fn software_version_entities_are_unescaped_into_parens() {
+        let xml = r#"<response><SoftwareVersion>4.0.0.5&#40;H6623SP2C233&#41;</SoftwareVersion></response>"#;
+        let fields = parse_flat_xml(xml).unwrap_or_default();
+        assert_eq!(
+            fields.get("SoftwareVersion").map(String::as_str),
+            Some("4.0.0.5(H6623SP2C233)")
+        );
+    }
+
+    #[test]
+    fn msisdn_and_uptime_normalization_handles_boundaries() {
+        assert_eq!(normalize_msisdn(" +8613812341234 "), "+8613812341234");
+        assert_eq!(normalize_msisdn("--"), "");
+        assert_eq!(normalize_msisdn(""), "");
+        assert_eq!(parse_uptime_secs("5158"), Some(5158));
+        assert_eq!(parse_uptime_secs(" 0 "), Some(0));
+        assert_eq!(parse_uptime_secs("-1"), None);
+        assert_eq!(parse_uptime_secs("abc"), None);
+        assert_eq!(parse_uptime_secs(""), None);
     }
 }
