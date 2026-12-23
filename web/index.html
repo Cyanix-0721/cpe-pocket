@@ -221,6 +221,114 @@
       .rf-rank small {
         font-size: 0.68rem;
       }
+      .card-label-row {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        margin-bottom: 6px;
+      }
+      .card-label-row .card-label {
+        margin-bottom: 0;
+      }
+      .kv-label {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .help-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: none;
+        width: 18px;
+        height: 18px;
+        margin-left: 2px;
+        padding: 0;
+        border: 1px solid var(--card-border);
+        border-radius: 50%;
+        background: transparent;
+        color: var(--muted);
+        font-size: 0.68rem;
+        font-weight: 700;
+        line-height: 1;
+        cursor: pointer;
+        vertical-align: middle;
+      }
+      .help-btn:hover,
+      .help-btn:focus-visible {
+        color: var(--accent);
+        border-color: var(--accent);
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+      .help-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 90;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 18px;
+        background: rgba(0, 0, 0, 0.55);
+      }
+      .help-dialog {
+        position: relative;
+        width: min(100%, 420px);
+        padding: 20px 20px 16px;
+        border: 1px solid var(--card-border);
+        border-radius: 14px;
+        background: var(--card);
+        box-shadow: 0 16px 48px rgba(0, 0, 0, 0.3);
+      }
+      .help-dialog:focus {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      .help-kicker {
+        margin-bottom: 4px;
+        color: var(--muted);
+        font-size: 0.68rem;
+        letter-spacing: 0.08em;
+      }
+      .help-dialog h3 {
+        margin: 0 28px 8px 0;
+        font-size: 1rem;
+      }
+      .help-dialog p {
+        margin-top: 6px;
+        color: var(--text);
+        font-size: 0.84rem;
+        line-height: 1.6;
+      }
+      .help-dialog .help-guide {
+        color: var(--muted);
+      }
+      .help-close {
+        position: absolute;
+        top: 8px;
+        right: 10px;
+        width: 30px;
+        height: 30px;
+        border: 0;
+        border-radius: 50%;
+        background: transparent;
+        color: var(--muted);
+        font-size: 1.4rem;
+        line-height: 1;
+        cursor: pointer;
+      }
+      .help-close:hover,
+      .help-close:focus-visible {
+        color: var(--text);
+        outline: 2px solid var(--accent);
+      }
+      .rf-card .kv-grid,
+      .card.section .kv-grid + .kv-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      body.help-open {
+        overflow: hidden;
+      }
       .trend-card canvas {
         display: block;
         width: 100%;
@@ -406,6 +514,21 @@
         .metric {
           font-size: 1.22rem;
         }
+        .help-overlay {
+          align-items: flex-end;
+          padding: 0;
+        }
+        .help-dialog {
+          width: 100%;
+          max-height: 80vh;
+          overflow: auto;
+          border-radius: 16px 16px 0 0;
+          padding-bottom: 24px;
+        }
+        .rf-card .kv-grid,
+        .card.section .kv-grid + .kv-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
       }
     </style>
   </head>
@@ -463,7 +586,20 @@
 
     <div class="grid">
       <div class="card">
-        <div class="card-label" id="rsrpLabel">5G RSRP（信号强度）</div>
+        <div class="card-label-row">
+          <div class="card-label" id="rsrpLabel">5G RSRP（信号强度）</div>
+          <button
+            class="help-btn"
+            type="button"
+            data-help="rsrp"
+            aria-label="查看 RSRP 参数说明"
+            aria-haspopup="dialog"
+            aria-controls="helpDialog"
+            aria-expanded="false"
+          >
+            ?
+          </button>
+        </div>
         <div class="metric">
           <span id="nrRsrp">--</span><span class="unit">dBm</span
           ><span class="rating" id="nrRsrpRating"></span>
@@ -471,12 +607,36 @@
         <div class="bar"><div id="nrRsrpBar"></div></div>
         <div class="sub">
           <span id="rsrqLabel">5G RSRQ:</span>
+          <button
+            class="help-btn"
+            type="button"
+            data-help="rsrq"
+            aria-label="查看 RSRQ 参数说明"
+            aria-haspopup="dialog"
+            aria-controls="helpDialog"
+            aria-expanded="false"
+          >
+            ?
+          </button>
           <span id="nrRsrq">--</span
           ><span class="rating" id="nrRsrqRating"></span>
         </div>
       </div>
       <div class="card">
-        <div class="card-label" id="sinrLabel">5G SINR（信噪比）</div>
+        <div class="card-label-row">
+          <div class="card-label" id="sinrLabel">5G SINR（信噪比）</div>
+          <button
+            class="help-btn"
+            type="button"
+            data-help="sinr"
+            aria-label="查看 SINR 参数说明"
+            aria-haspopup="dialog"
+            aria-controls="helpDialog"
+            aria-expanded="false"
+          >
+            ?
+          </button>
+        </div>
         <div class="metric">
           <span id="nrSinr">--</span><span class="unit">dB</span
           ><span class="rating" id="nrSinrRating"></span>
@@ -506,24 +666,121 @@
       </div>
       <div class="rf-rank">
         <span>RANK <small>（MIMO 层数）</small></span>
+        <button
+          class="help-btn"
+          type="button"
+          data-help="rank"
+          aria-label="查看 RANK 参数说明"
+          aria-haspopup="dialog"
+          aria-controls="helpDialog"
+          aria-expanded="false"
+        >
+          ?
+        </button>
         <strong id="nrRank">--</strong>
       </div>
       <div class="kv-grid">
         <div class="kv">
-          <span>CQI（信道质量）</span><strong id="cqiValue">--</strong>
+          <div class="kv-label">
+            <span>CQI（信道质量）</span
+            ><button
+              class="help-btn"
+              type="button"
+              data-help="cqi"
+              aria-label="查看 CQI 参数说明"
+              aria-haspopup="dialog"
+              aria-controls="helpDialog"
+              aria-expanded="false"
+            >
+              ?
+            </button>
+          </div>
+          <strong id="cqiValue">--</strong>
         </div>
         <div class="kv">
-          <span>上行 MCS</span><strong id="ulMcs">--</strong>
+          <div class="kv-label">
+            <span>上行 MCS</span
+            ><button
+              class="help-btn"
+              type="button"
+              data-help="mcs"
+              aria-label="查看 上行 MCS 参数说明"
+              aria-haspopup="dialog"
+              aria-controls="helpDialog"
+              aria-expanded="false"
+            >
+              ?
+            </button>
+          </div>
+          <strong id="ulMcs">--</strong>
         </div>
         <div class="kv">
-          <span>下行 MCS</span><strong id="dlMcs">--</strong>
+          <div class="kv-label">
+            <span>下行 MCS</span
+            ><button
+              class="help-btn"
+              type="button"
+              data-help="mcs"
+              aria-label="查看 下行 MCS 参数说明"
+              aria-haspopup="dialog"
+              aria-controls="helpDialog"
+              aria-expanded="false"
+            >
+              ?
+            </button>
+          </div>
+          <strong id="dlMcs">--</strong>
         </div>
-        <div class="kv"><span>PLMN</span><strong id="plmnCode">--</strong></div>
         <div class="kv">
-          <span>PCI / Cell ID</span><strong id="cellInfo">--</strong>
+          <div class="kv-label">
+            <span>PLMN</span
+            ><button
+              class="help-btn"
+              type="button"
+              data-help="plmn"
+              aria-label="查看 PLMN 参数说明"
+              aria-haspopup="dialog"
+              aria-controls="helpDialog"
+              aria-expanded="false"
+            >
+              ?
+            </button>
+          </div>
+          <strong id="plmnCode">--</strong>
         </div>
         <div class="kv">
-          <span>NR BLER</span><strong id="nrBler">--</strong>
+          <div class="kv-label">
+            <span>PCI / Cell ID</span
+            ><button
+              class="help-btn"
+              type="button"
+              data-help="pci"
+              aria-label="查看 PCI / Cell ID 参数说明"
+              aria-haspopup="dialog"
+              aria-controls="helpDialog"
+              aria-expanded="false"
+            >
+              ?
+            </button>
+          </div>
+          <strong id="cellInfo">--</strong>
+        </div>
+        <div class="kv">
+          <div class="kv-label">
+            <span>NR BLER</span
+            ><button
+              class="help-btn"
+              type="button"
+              data-help="bler"
+              aria-label="查看 NR BLER 参数说明"
+              aria-haspopup="dialog"
+              aria-controls="helpDialog"
+              aria-expanded="false"
+            >
+              ?
+            </button>
+          </div>
+          <strong id="nrBler">--</strong>
         </div>
       </div>
     </div>
@@ -559,7 +816,21 @@
         </div>
         <div class="kv"><span>频段</span><strong id="bandInfo">--</strong></div>
         <div class="kv">
-          <span>ARFCN / 频点</span><strong id="arfcn">--</strong>
+          <div class="kv-label">
+            <span>ARFCN / 频点</span
+            ><button
+              class="help-btn"
+              type="button"
+              data-help="arfcn"
+              aria-label="查看 ARFCN 参数说明"
+              aria-haspopup="dialog"
+              aria-controls="helpDialog"
+              aria-expanded="false"
+            >
+              ?
+            </button>
+          </div>
+          <strong id="arfcn">--</strong>
         </div>
         <div class="kv">
           <span>信道带宽</span><strong id="bandwidth">--</strong>
@@ -622,6 +893,31 @@
     <div class="footer-actions section">
       <button class="danger" id="rebootBtn" type="button">重启 CPE</button>
       <button id="shutdownBtn" type="button">停止本服务</button>
+    </div>
+
+    <div class="help-overlay" id="helpOverlay" role="presentation" hidden>
+      <div
+        class="help-dialog"
+        id="helpDialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="helpTitle"
+        aria-describedby="helpMeaning helpGuide"
+        tabindex="-1"
+      >
+        <button
+          class="help-close"
+          id="helpClose"
+          type="button"
+          aria-label="关闭参数说明"
+        >
+          ×
+        </button>
+        <div class="help-kicker">参数说明</div>
+        <h3 id="helpTitle"></h3>
+        <p id="helpMeaning"></p>
+        <p class="help-guide" id="helpGuide"></p>
+      </div>
     </div>
 
     <div class="toast" id="toast" role="status"></div>
@@ -687,6 +983,94 @@
         46011: '电信',
         46015: '广电',
       };
+
+      const PARAM_HELP = {
+        rsrp: {
+          title: 'RSRP（参考信号接收功率）',
+          meaning: '参考信号接收功率，反映信号覆盖强度。',
+          guide:
+            '越高越好：-80 dBm 以上极佳，-80 ~ -90 dBm 良好，-90 ~ -105 dBm 一般，低于 -105 dBm 偏弱。',
+        },
+        sinr: {
+          title: 'SINR（信噪比）',
+          meaning: '信号纯净度与抗干扰能力，越高越好。',
+          guide:
+            '20 dB 以上极佳，13 ~ 20 dB 良好，0 ~ 13 dB 一般，低于 0 dB 干扰严重。',
+        },
+        rsrq: {
+          title: 'RSRQ（参考信号接收质量）',
+          meaning: '综合信号质量与基站负载。',
+          guide: '越高越好：-10 dB 以上较好，低于 -15 dB 通常偏拥挤。',
+        },
+        rank: {
+          title: 'RANK（MIMO 层数）',
+          meaning: '同时收发数据的空间流数量。',
+          guide: '常见 1 ~ 4，越高理论峰值越快；4 为满血 4×4 MIMO。',
+        },
+        cqi: {
+          title: 'CQI（信道质量指数）',
+          meaning: '基站据此决定速率档位的信道质量指数。',
+          guide: '0 ~ 15，越高越好；11 以上通常不错。',
+        },
+        mcs: {
+          title: '上行 / 下行 MCS（调制编码阶数）',
+          meaning: '调制编码阶数，越大代表单次传输携带的数据越多、效率越高。',
+          guide:
+            '越高越好；空闲时下行掉到低值（如 0 ~ 4）属正常，满载测速时会明显升高。',
+        },
+        bler: {
+          title: 'NR BLER（误块率）',
+          meaning: '数据包传输错误比例，越低越好。',
+          guide: '稳定连接时通常接近 0。',
+        },
+        plmn: {
+          title: 'PLMN（公共陆地移动网代码）',
+          meaning:
+            'MCC+MNC 运营商识别码（如 46001 联通、46011 电信），可用来区分共建共享下实际驻留的基站网。',
+          guide: '识别码，不是质量指标。',
+        },
+        pci: {
+          title: 'PCI / Cell ID',
+          meaning: '基站小区物理标识与唯一编号。',
+          guide: '挪动机器位置时若数值变化，说明切换到了不同扇区/基站。',
+        },
+        arfcn: {
+          title: 'ARFCN / 频点',
+          meaning: '载波中心频率编号。',
+          guide: '用来确认当前驻留的具体频点。',
+        },
+      };
+
+      let helpTrigger = null;
+
+      function openHelp(key, trigger) {
+        const info = PARAM_HELP[key];
+        if (!info) return;
+        document.getElementById('helpTitle').textContent = info.title;
+        document.getElementById('helpMeaning').textContent = info.meaning;
+        document.getElementById('helpGuide').textContent = info.guide;
+        const overlay = document.getElementById('helpOverlay');
+        overlay.hidden = false;
+        document.body.classList.add('help-open');
+        if (helpTrigger && helpTrigger !== trigger) {
+          helpTrigger.setAttribute('aria-expanded', 'false');
+        }
+        helpTrigger = trigger || null;
+        if (helpTrigger) helpTrigger.setAttribute('aria-expanded', 'true');
+        document.getElementById('helpDialog').focus();
+      }
+
+      function closeHelp() {
+        const overlay = document.getElementById('helpOverlay');
+        if (overlay.hidden) return;
+        overlay.hidden = true;
+        document.body.classList.remove('help-open');
+        if (helpTrigger) {
+          helpTrigger.setAttribute('aria-expanded', 'false');
+          helpTrigger.focus();
+        }
+        helpTrigger = null;
+      }
 
       function applyTheme(theme) {
         document.documentElement.setAttribute('data-theme', theme);
@@ -1450,6 +1834,54 @@
       function refreshAll() {
         loadDashboard();
       }
+
+      document.querySelectorAll('.help-btn').forEach(function (btn) {
+        btn.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          if (
+            helpTrigger === btn &&
+            !document.getElementById('helpOverlay').hidden
+          ) {
+            closeHelp();
+          } else {
+            openHelp(btn.getAttribute('data-help'), btn);
+          }
+        });
+      });
+      document
+        .getElementById('helpOverlay')
+        .addEventListener('click', function (ev) {
+          if (ev.target === ev.currentTarget) closeHelp();
+        });
+      document.getElementById('helpClose').addEventListener('click', closeHelp);
+      document.addEventListener('keydown', function (ev) {
+        const overlay = document.getElementById('helpOverlay');
+        if (overlay.hidden) return;
+        if (ev.key === 'Escape') {
+          ev.preventDefault();
+          closeHelp();
+          return;
+        }
+        if (ev.key !== 'Tab') return;
+        const dialog = document.getElementById('helpDialog');
+        const focusable = dialog.querySelectorAll(
+          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+        );
+        if (!focusable.length) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (
+          ev.shiftKey &&
+          (document.activeElement === first ||
+            document.activeElement === dialog)
+        ) {
+          ev.preventDefault();
+          last.focus();
+        } else if (!ev.shiftKey && document.activeElement === last) {
+          ev.preventDefault();
+          first.focus();
+        }
+      });
 
       document.getElementById('pollBtn').addEventListener('click', togglePoll);
       document
