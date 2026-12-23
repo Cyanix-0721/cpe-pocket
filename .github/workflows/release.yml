@@ -85,7 +85,7 @@ jobs:
             "version": "$tag",
             "versionCode": $vc,
             "zipUrl": "https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}/cpe-pocket-${tag}-arm64-magisk.zip",
-            "changelog": "https://github.com/${GITHUB_REPOSITORY}/releases/tag/${tag}"
+            "changelog": "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/CHANGELOG.md"
           }
           JSON
           git config user.name "Cyanix-0721"

@@ -168,7 +168,7 @@ cpe-pocket-<tag>-arm64-magisk.zip
 
 `magisk-module/module.prop` 里有 `updateJson=https://raw.githubusercontent.com/Cyanix-0721/cpe-pocket/main/update.json`。KernelSU 的模块页会读取它，比较 `versionCode`：有更新的版本时会出现更新按钮，点击后下载 `zipUrl` 里的模块 zip 并直接安装。
 
-`update.json` 每次 Release 后由 workflow 自动写成该 tag 的 `version` / `versionCode` / `zipUrl` / `changelog` 并提交回 main。发新版时记得把 `magisk-module/module.prop` 的 `versionCode` 加 1——只有它决定新旧。 提交身份为仓库维护者（release workflow 的 git 用户/邮箱）。
+`update.json` 每次 Release 后由 workflow 自动写成该 tag 的 `version` / `versionCode` / `zipUrl` / `changelog` 并提交回 main。发新版时记得把 `magisk-module/module.prop` 的 `versionCode` 加 1——只有它决定新旧。 提交身份为仓库维护者（release workflow 的 git 用户/邮箱）。 `changelog` 指向仓库根目录 `CHANGELOG.md` 的 raw 文本地址（KernelSU 需要可读的 Markdown，不能直接给 GitHub Release 的 HTML 页）。
 
 发布：`git tag v0.1.0 && git push origin v0.1.0`。
 
