@@ -1,6 +1,6 @@
 {
-  "version": "v0.0.3-alpha",
-  "versionCode": 3,
-  "zipUrl": "https://github.com/Cyanix-0721/cpe-pocket/releases/download/v0.0.3-alpha/cpe-pocket-v0.0.3-alpha-arm64-magisk.zip",
-  "changelog": "https://github.com/Cyanix-0721/cpe-pocket/releases/tag/v0.0.3-alpha"
+  "version": "v0.1.0",
+  "versionCode": 4,
+  "zipUrl": "https://github.com/Cyanix-0721/cpe-pocket/releases/download/v0.1.0/cpe-pocket-v0.1.0-arm64-magisk.zip",
+  "changelog": "https://github.com/Cyanix-0721/cpe-pocket/releases/tag/v0.1.0"
 }
