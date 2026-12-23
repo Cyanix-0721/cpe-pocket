@@ -12,6 +12,29 @@ use std::time::Duration;
 
 type HmacSha256 = Hmac<Sha256>;
 
+const STATE_LOGIN_MAX_ATTEMPTS: usize = 5;
+const STATE_LOGIN_RETRY_DELAYS_MS: [u64; 4] = [100, 200, 300, 400];
+
+#[derive(Debug)]
+enum ScramError {
+    Unavailable(String),
+    Auth(String),
+}
+
+impl ScramError {
+    fn into_message(self) -> String {
+        match self {
+            Self::Unavailable(message) | Self::Auth(message) => message,
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct ScramProof {
+    client_proof: String,
+    expected_server_signature: String,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct SmsItem {
     pub index: String,
@@ -160,6 +183,22 @@ impl HuaweiClient {
             .map_err(|e| format!("读取 {} 响应失败: {}", path, e))
     }
 
+    fn get_state_login_with_retry(&mut self) -> Result<String, String> {
+        let mut last_err = String::new();
+        for attempt in 0..STATE_LOGIN_MAX_ATTEMPTS {
+            match self.get_xml_raw("/api/user/state-login") {
+                Ok(body) => return Ok(body),
+                Err(err) => {
+                    last_err = err;
+                    if let Some(delay) = STATE_LOGIN_RETRY_DELAYS_MS.get(attempt) {
+                        std::thread::sleep(Duration::from_millis(*delay));
+                    }
+                }
+            }
+        }
+        Err(last_err)
+    }
+
     pub fn login(&mut self) -> Result<(), String> {
         if self.password.is_empty() {
             return Err("未登录：请先在面板登录页输入 CPE 管理密码".to_string());
@@ -167,34 +206,41 @@ impl HuaweiClient {
         self.logged_in = false;
         self.refresh_ses_tok()?;
 
-        let state_xml = self.get_xml_raw("/api/user/state-login")?;
+        let state_xml = self.get_state_login_with_retry()?;
         let state = parse_flat_xml(&state_xml)?;
         if state.get("State").map(String::as_str) == Some("0") {
             self.logged_in = true;
             return Ok(());
         }
 
-        let extern_pwd_type = state
+        let extern_password_type = state
             .get("extern_password_type")
             .map(String::as_str)
             .unwrap_or("0");
-        let pwd_type = state
+        let password_type = state
             .get("password_type")
             .map(String::as_str)
             .unwrap_or("4");
 
-        if extern_pwd_type == "1" {
-            self.login_scram()
-        } else if pwd_type == "4" {
+        if extern_password_type == "1" {
+            self.login_scram().map_err(ScramError::into_message)
+        } else if password_type == "4" {
             self.login_type4()
         } else {
-            self.login_scram().or_else(|_| self.login_type4())
+            match self.login_scram() {
+                Ok(()) => Ok(()),
+                Err(ScramError::Unavailable(reason)) => self
+                    .login_type4()
+                    .map_err(|err| format!("SCRAM 不可用（{}），旧登录失败: {}", reason, err)),
+                Err(ScramError::Auth(reason)) => Err(reason),
+            }
         }
     }
 
     /// 华为 SCRAM-SHA256 登录（适配 H153-381 extern_password_type=1）
     /// 注意：华为实现中两次 HMAC 的 key 与 msg 顺序与标准 RFC 5802 相反。
-    fn login_scram(&mut self) -> Result<(), String> {
+    fn login_scram(&mut self) -> Result<(), ScramError> {
+        self.logged_in = false;
         let mut nonce_bytes = [0u8; 32];
         rand::thread_rng().fill_bytes(&mut nonce_bytes);
         let first_nonce = hex::encode(nonce_bytes);
@@ -204,36 +250,61 @@ impl HuaweiClient {
             xml_escape(&self.username),
             first_nonce
         );
-        let challenge_resp = self.post_xml_raw("/api/user/challenge_login", &challenge_req)?;
-        check_huawei_error(&challenge_resp, "challenge_login")?;
-        let ch = parse_flat_xml(&challenge_resp)?;
+        let challenge_resp = self
+            .post_xml_raw("/api/user/challenge_login", &challenge_req)
+            .map_err(ScramError::Auth)?;
+        if challenge_resp.contains("<error>") {
+            let code = huawei_error_code(&challenge_resp).unwrap_or_default();
+            let message = huawei_error_message(&challenge_resp, "challenge_login")
+                .unwrap_or_else(|| "华为接口 challenge_login 返回错误".to_string());
+            if code == "100002" || code == "100003" {
+                return Err(ScramError::Unavailable(message));
+            }
+            return Err(ScramError::Auth(message));
+        }
+        let ch = parse_flat_xml(&challenge_resp).map_err(ScramError::Auth)?;
 
         let salt_hex = ch
             .get("salt")
-            .ok_or_else(|| "challenge_login 缺少 salt 字段".to_string())?;
+            .map(|value| value.trim())
+            .filter(|value| !value.is_empty())
+            .ok_or_else(|| ScramError::Unavailable("challenge_login 缺少 salt 字段".to_string()))?;
         let server_nonce = ch
             .get("servernonce")
-            .ok_or_else(|| "challenge_login 缺少 servernonce 字段".to_string())?;
+            .map(|value| value.trim())
+            .filter(|value| !value.is_empty())
+            .ok_or_else(|| {
+                ScramError::Unavailable("challenge_login 缺少 servernonce 字段".to_string())
+            })?;
         let iterations: u32 = ch
             .get("iterations")
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(100);
+            .map(|value| value.trim())
+            .and_then(|value| value.parse().ok())
+            .filter(|value| *value > 0)
+            .ok_or_else(|| {
+                ScramError::Unavailable("challenge_login 缺少有效的 iterations 字段".to_string())
+            })?;
 
-        let client_proof = compute_client_proof(
+        let proof = compute_scram_proof(
             &self.password,
-            salt_hex.trim(),
+            salt_hex,
             iterations,
             &first_nonce,
-            server_nonce.trim(),
-        )?;
+            server_nonce,
+        )
+        .map_err(ScramError::Auth)?;
 
         let auth_req = format!(
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?><request><clientproof>{}</clientproof><finalnonce>{}</finalnonce></request>",
-            client_proof,
-            xml_escape(server_nonce.trim())
+            proof.client_proof,
+            xml_escape(server_nonce)
         );
-        let auth_resp = self.post_xml_raw("/api/user/authentication_login", &auth_req)?;
-        check_huawei_error(&auth_resp, "authentication_login")?;
+        let auth_resp = self
+            .post_xml_raw("/api/user/authentication_login", &auth_req)
+            .map_err(ScramError::Auth)?;
+        check_huawei_error(&auth_resp, "authentication_login").map_err(ScramError::Auth)?;
+        verify_server_signature(&auth_resp, &proof.expected_server_signature)
+            .map_err(ScramError::Auth)?;
 
         self.logged_in = true;
         Ok(())
@@ -342,18 +413,20 @@ impl HuaweiClient {
     }
 }
 
-/// 华为 SCRAM 的 clientproof 计算。
+/// 华为 SCRAM 的 clientproof 与服务端签名计算。
 ///
 /// 与标准 RFC 5802 的差异：两次 HMAC 的 key 与 msg 顺序相反。
 /// - client_key = HMAC-SHA256(key = b"Client Key", msg = salted_pass)
 /// - signature  = HMAC-SHA256(key = auth_msg, msg = stored_key)
-fn compute_client_proof(
+/// - server_key = HMAC-SHA256(key = b"Server Key", msg = salted_pass)
+/// - expected_server_signature = HMAC-SHA256(key = auth_msg, msg = server_key)
+fn compute_scram_proof(
     password: &str,
     salt_hex: &str,
     iterations: u32,
     first_nonce: &str,
     server_nonce: &str,
-) -> Result<String, String> {
+) -> Result<ScramProof, String> {
     let salt_bytes = hex::decode(salt_hex).map_err(|e| format!("解析 salt hex 失败: {}", e))?;
 
     let mut salted_pass = [0u8; 32];
@@ -381,7 +454,50 @@ fn compute_client_proof(
     for i in 0..32 {
         proof[i] = client_key[i] ^ signature[i];
     }
-    Ok(hex::encode(proof))
+
+    let mut mac3 =
+        HmacSha256::new_from_slice(b"Server Key").map_err(|e| format!("HMAC 初始化失败: {}", e))?;
+    mac3.update(&salted_pass);
+    let server_key = mac3.finalize().into_bytes();
+
+    let mut mac4 = HmacSha256::new_from_slice(auth_msg.as_bytes())
+        .map_err(|e| format!("HMAC 初始化失败: {}", e))?;
+    mac4.update(&server_key);
+    let expected_server_signature = hex::encode(mac4.finalize().into_bytes());
+
+    Ok(ScramProof {
+        client_proof: hex::encode(proof),
+        expected_server_signature,
+    })
+}
+
+/// 常量时间字节比较：不因提前返回而泄露差异位置。
+fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
+    let max_len = left.len().max(right.len());
+    let mut diff = left.len() ^ right.len();
+    for index in 0..max_len {
+        let l = left.get(index).copied().unwrap_or(0);
+        let r = right.get(index).copied().unwrap_or(0);
+        diff |= (l ^ r) as usize;
+    }
+    diff == 0
+}
+
+/// 校验 authentication_login 返回的 serversignature，缺失或不匹配均报错。
+fn verify_server_signature(auth_xml: &str, expected_hex: &str) -> Result<(), String> {
+    let fields = parse_flat_xml(auth_xml)?;
+    let signature = fields
+        .get("serversignature")
+        .or_else(|| fields.get("serverSignature"))
+        .map(|value| value.trim())
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| "authentication_login 缺少 serversignature 字段".to_string())?;
+    let signature_lower = signature.to_ascii_lowercase();
+    if constant_time_eq(signature_lower.as_bytes(), expected_hex.as_bytes()) {
+        Ok(())
+    } else {
+        Err("authentication_login 的 serversignature 校验失败".to_string())
+    }
 }
 
 /// 把 SesInfo 规整成可直接放进 Cookie 头的形式。
@@ -408,14 +524,30 @@ fn is_session_error(xml: &str) -> bool {
         .any(|code| xml.contains(&format!("<code>{}</code>", code)))
 }
 
-fn check_huawei_error(xml: &str, ctx: &str) -> Result<(), String> {
-    if xml.contains("<error>") {
-        let map = parse_flat_xml(xml).unwrap_or_default();
-        let code = map.get("code").cloned().unwrap_or_else(|| "unknown".into());
-        let msg = map.get("message").cloned().unwrap_or_default();
-        return Err(format!("华为接口 {} 返回错误 code={} {}", ctx, code, msg));
+fn huawei_error_code(xml: &str) -> Option<String> {
+    if !xml.contains("<error>") {
+        return None;
     }
-    Ok(())
+    parse_flat_xml(xml)
+        .ok()
+        .and_then(|fields| fields.get("code").cloned())
+}
+
+fn huawei_error_message(xml: &str, ctx: &str) -> Option<String> {
+    if !xml.contains("<error>") {
+        return None;
+    }
+    let map = parse_flat_xml(xml).unwrap_or_default();
+    let code = map.get("code").cloned().unwrap_or_else(|| "unknown".into());
+    let msg = map.get("message").cloned().unwrap_or_default();
+    Some(format!("华为接口 {} 返回错误 code={} {}", ctx, code, msg))
+}
+
+fn check_huawei_error(xml: &str, ctx: &str) -> Result<(), String> {
+    match huawei_error_message(xml, ctx) {
+        Some(message) => Err(message),
+        None => Ok(()),
+    }
 }
 
 fn xml_escape(s: &str) -> String {
@@ -535,25 +667,60 @@ mod tests {
         "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90";
 
     #[test]
-    fn scram_client_proof_matches_huawei_swapped_hmac_vector() {
-        let proof = compute_client_proof(
+    fn scram_proof_matches_huawei_swapped_hmac_vector() {
+        let proof = compute_scram_proof(
             TEST_PASSWORD,
             TEST_SALT_HEX,
             TEST_ITERATIONS,
             TEST_FIRST_NONCE,
             TEST_SERVER_NONCE,
         )
-        .unwrap_or_default();
+        .expect("SCRAM proof should compute");
         assert_eq!(
-            proof,
+            proof.client_proof,
             "3393ada34d1c4142ea11b9a7297864acb9a5894ec71209c7cd690dfd3835f680"
+        );
+        assert_eq!(
+            proof.expected_server_signature,
+            "a1299a6a2f9924b944700211018dc1d140920b7dcae27fe5b331e4fac49a4379"
         );
         // 标准 RFC 5802 顺序（HMAC(key=stored_key, msg=auth_msg)）会得到另一个值：
         // 断言不等于它，确保走的是华为的 swapped HMAC 顺序。
         assert_ne!(
-            proof,
+            proof.client_proof,
             "bb8e3e0c50e1e722377330c4a669f27162e6f019105fe235359914f5471ede96"
         );
+    }
+
+    #[test]
+    fn constant_time_eq_handles_equal_unequal_and_different_lengths() {
+        assert!(constant_time_eq(b"same", b"same"));
+        assert!(constant_time_eq(b"", b""));
+        assert!(!constant_time_eq(b"same", b"diff"));
+        assert!(!constant_time_eq(b"short", b"longer"));
+        assert!(!constant_time_eq(b"", b"x"));
+    }
+
+    #[test]
+    fn login_scram_server_signature_verification_rejects_missing_or_wrong() {
+        let expected = "a1299a6a2f9924b944700211018dc1d140920b7dcae27fe5b331e4fac49a4379";
+        let good = format!(
+            "<response><serversignature>{}</serversignature></response>",
+            expected
+        );
+        assert!(verify_server_signature(&good, expected).is_ok());
+
+        let missing = "<response><result>OK</result></response>";
+        let missing_err =
+            verify_server_signature(missing, expected).expect_err("missing must fail");
+        assert!(missing_err.contains("缺少 serversignature"));
+
+        let wrong = format!(
+            "<response><serversignature>{}</serversignature></response>",
+            "0".repeat(64)
+        );
+        let wrong_err = verify_server_signature(&wrong, expected).expect_err("wrong must fail");
+        assert!(wrong_err.contains("校验失败"));
     }
 
     #[test]

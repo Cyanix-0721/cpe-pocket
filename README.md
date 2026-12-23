@@ -19,7 +19,13 @@
 cpe-pocket/
 ├── LICENSE                     # MIT 协议
 ├── .gitignore                  # 忽略 target/、config.toml 等
+├── .gitattributes              # 统一 LF 换行
+├── .mise.toml                  # Rust 工具版本声明（rust = "stable"）
+├── .prettierrc                 # Prettier 配置
+├── .prettierignore             # Prettier 忽略规则
 ├── Cargo.toml                  # Rust 依赖与 release 优化配置
+├── package.json                # Prettier 脚本与 devDependency
+├── pnpm-lock.yaml              # pnpm 锁文件
 ├── README.md
 ├── config.example.toml         # 配置模板
 ├── update.json                 # KernelSU 模块更新清单（workflow 自动更新）
@@ -29,7 +35,7 @@ cpe-pocket/
 │   ├── config.rs               # 配置加载与校验
 │   └── huawei.rs               # HiLink 客户端、SCRAM-SHA256 登录、XML 解析
 ├── web/
-│   └── index.html              # 暗色离线单页 UI（compile-time 嵌入）
+│   └── index.html              # 亮 / 暗双主题离线单页 UI（compile-time 嵌入）
 └── magisk-module/
     ├── module.prop             # 模块元信息
     ├── action.sh               # LF 换行，0755，启停切换 + 拉起浏览器
@@ -51,10 +57,7 @@ cpe-pocket/
 3. 浏览器打开 `http://127.0.0.1:8088`，在登录页输入 CPE 管理密码。
 
 > 工具版本由项目根目录的 `.mise.toml` 声明（`rust = "stable"`），首次使用先跑 `mise install`。
-> 注意：`mise exec` 会把 `RUSTUP_TOOLCHAIN` 注入成 msvc host（本机没有 MSVC）；构建与测试仍用下面的 GNU 工具链。
->
-> Windows 上本机没有 MSVC，请用 `stable-x86_64-pc-windows-gnu` 工具链（配 scoop 的 mingw-winlibs-ucrt），
-> 例如 `rustup run stable-x86_64-pc-windows-gnu cargo test`。
+> 若 Windows 未安装 MSVC，可使用 GNU host 工具链（`rustup run <gnu-toolchain> cargo test`；`mise exec` 若注入 msvc host，请显式切回 GNU host）。
 
 ### 配置项（config.toml）
 
@@ -69,17 +72,17 @@ cpe-pocket/
 
 ### 本地路由
 
-| 路由             | 方法 | 功能                                                            |
-| ---------------- | ---- | --------------------------------------------------------------- |
-| `/`              | GET  | 返回嵌入的 `web/index.html`                                     |
-| `/api/dashboard` | GET  | 聚合设备信息、信号指标、实时速率、流量、网络模式与当前运营商    |
-| `/api/sms`       | GET  | 获取短信列表（收件箱，最近 20 条）                              |
-| `/api/net-mode`  | POST | 切换网络模式（JSON：`{"network_mode":"00"}`）                   |
-| `/api/reboot`    | POST | 重启 CPE（前端有确认）                                          |
-| `/api/shutdown`  | POST | 主动优雅退出当前面板进程                                        |
-| `/api/session`   | GET  | 是否已登录（`{"authenticated":true                              | false}`） |
-| `/api/login`     | POST | 用 CPE 管理密码登录（JSON：`{"password":"..."}`，密码只留内存） |
-| `/api/logout`    | POST | 退出登录并清掉内存里的密码                                      |
+| 路由             | 方法 | 功能                                                                     |
+| ---------------- | ---- | ------------------------------------------------------------------------ |
+| `/`              | GET  | 返回嵌入的 `web/index.html`                                              |
+| `/api/dashboard` | GET  | 聚合设备信息、信号指标、实时速率、流量、网络模式与当前运营商             |
+| `/api/sms`       | GET  | 获取短信列表（收件箱，最近 20 条）                                       |
+| `/api/net-mode`  | POST | 切换网络模式（JSON：`{"network_mode":"00"}`）                            |
+| `/api/reboot`    | POST | 重启 CPE（前端有确认）                                                   |
+| `/api/shutdown`  | POST | 主动优雅退出当前面板进程                                                 |
+| `/api/session`   | GET  | 是否已登录（JSON：`{"authenticated":true}` / `{"authenticated":false}`） |
+| `/api/login`     | POST | 用 CPE 管理密码登录（JSON：`{"password":"..."}`，密码只留内存）          |
+| `/api/logout`    | POST | 退出登录并清掉内存里的密码                                               |
 
 ## 2. 测试
 
@@ -87,7 +90,7 @@ cpe-pocket/
 cargo test
 ```
 
-覆盖：SCRAM-SHA256 clientproof 已知向量（验证 swapped HMAC 顺序）、`TokInfo` 的 `&#x2F;` 实体解转义、
+覆盖：SCRAM-SHA256 clientproof 与服务端 `serversignature` 已知向量（验证 swapped HMAC 顺序）、常量时间比较、`serversignature` 缺失或错误时拒绝、`TokInfo` 的 `&#x2F;` 实体解转义、
 `SesInfo` 自动补全 `SessionID=` 前缀、`#` 分隔 `__RequestVerificationToken` 解析，以及会话错误码与短信解析。
 
 ## 代码格式化（Prettier）
@@ -105,7 +108,7 @@ pnpm run format
 无需 Android NDK，用 `zig` + `cargo-zigbuild` 最省事：
 
 ```powershell
-rustup target add aarch64-unknown-linux-musl --toolchain stable-x86_64-pc-windows-gnu
+rustup target add aarch64-unknown-linux-musl
 cargo install cargo-zigbuild
 # 确保已安装 zig（如 winget install zig.zig 或 pipx install ziglang）
 cargo zigbuild --release --target aarch64-unknown-linux-musl
@@ -164,7 +167,7 @@ cpe-pocket-<tag>-arm64-magisk.zip
 
 `magisk-module/module.prop` 里有 `updateJson=https://raw.githubusercontent.com/Cyanix-0721/cpe-pocket/main/update.json`。KernelSU 的模块页会读取它，比较 `versionCode`：有更新的版本时会出现更新按钮，点击后下载 `zipUrl` 里的模块 zip 并直接安装。
 
-`update.json` 每次 Release 后由 workflow 自动写成该 tag 的 `version` / `versionCode` / `zipUrl` / `changelog` 并提交回 main。发新版时记得把 `magisk-module/module.prop` 的 `versionCode` 加 1——只有它决定新旧。
+`update.json` 每次 Release 后由 workflow 自动写成该 tag 的 `version` / `versionCode` / `zipUrl` / `changelog` 并提交回 main。发新版时记得把 `magisk-module/module.prop` 的 `versionCode` 加 1——只有它决定新旧。 提交身份为仓库维护者（release workflow 的 git 用户/邮箱）。
 
 发布：`git tag v0.0.2-alpha && git push origin v0.0.2-alpha`。
 
@@ -174,9 +177,11 @@ cpe-pocket-<tag>-arm64-magisk.zip
 - 默认只监听 `127.0.0.1`。改成 `0.0.0.0` 会把登录页暴露给局域网，请自行评估。
 - 日志只打印启动地址与超时信息，不打印密码、`clientproof`、Cookie 或 `__RequestVerificationToken`。
 
-## 参考
+## 致谢
 
-- [Salamek/huawei-lte-api](https://github.com/Salamek/huawei-lte-api) —— 华为 HiLink 设备的 Python API 库（支持设备列表含 H153-381）。本项目的接口字段与 SCRAM-SHA256 登录流程参考了它。
+- [Salamek/huawei-lte-api](https://github.com/Salamek/huawei-lte-api) —— 华为 HiLink 设备的 Python API 库（支持列表含 H153-381），本项目的接口字段与 SCRAM-SHA256 登录流程设计参考了其协议说明。
+
+> 本项目为独立 Rust 实现的非官方开源工具，与华为或 Brovi 无任何关联。
 
 ## License
 

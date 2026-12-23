@@ -18,10 +18,9 @@ cpe-pocket-<tag>-arm64-magisk.zip
 
 ## 安装
 
-1. 解压 zip，确认 `config.toml` 里没有 `password` 字段（模板已无）；刷入后面板会弹登录页。
-2. 重新压缩这些文件，确保 `module.prop` 和 `action.sh` 在 zip 根目录。
-3. Magisk / KernelSU 管理器 → 安装模块 → 选择这个 zip → 重启手机。
-4. 重启后：**KernelSU** 用户优先点模块详情里的 **WebUI**（内置 WebView 的 `webroot/index.html` 会执行 `action.sh --start` 后跳到 `http://127.0.0.1:8088`，不拉起外部浏览器）；**Magisk** 用户点 **操作（Action）** 用外部浏览器打开。在登录页输入 CPE 管理密码（密码只在面板进程内存，重启面板后需重输）。
+1. 从 GitHub Releases 下载 `cpe-pocket-<tag>-arm64-magisk.zip`。Release 资产已由 `.github/workflows/release.yml` 自动打包并校验 `config.toml` 不含 `password` 字段。
+2. 在 Magisk / KernelSU 管理器中安装这个 zip，然后重启手机。
+3. 重启后：**KernelSU** 用户优先点模块详情里的 **WebUI**（内置 WebView 的 `webroot/index.html` 会执行 `action.sh --start` 后跳到 `http://127.0.0.1:8088`，不拉起外部浏览器）；**Magisk** 用户点 **操作（Action）** 用外部浏览器打开。在登录页输入 CPE 管理密码（密码只在面板进程内存，重启面板后需重输）。
 
 刷入后如需改配置，编辑 `/data/adb/modules/cpe_pocket/config.toml`（`cpe_url` 等；没有 `password`）；密码在登录页输入。
 

@@ -193,6 +193,7 @@ fn main() {
                                 let _ = request.respond(json_resp(200, r#"{"ok":true}"#.into()));
                             }
                             Err(e) => {
+                                lock_client(&client).clear_credentials();
                                 let _ =
                                     request.respond(error_resp(401, &format!("登录失败：{}", e)));
                             }

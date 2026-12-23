@@ -132,6 +132,7 @@
           var r = await ksuExec('sh ' + ACTION + ' --start');
           if (r.errno === 0) {
             var url = urlFromOutput(r.stdout);
+            document.getElementById('manual').href = url;
             setStatus('正在打开 ' + url + ' …');
             window.location.href = url;
             return;
