@@ -169,7 +169,7 @@ cpe-pocket-<tag>-arm64-magisk.zip
 
 `update.json` 每次 Release 后由 workflow 自动写成该 tag 的 `version` / `versionCode` / `zipUrl` / `changelog` 并提交回 main。发新版时记得把 `magisk-module/module.prop` 的 `versionCode` 加 1——只有它决定新旧。 提交身份为仓库维护者（release workflow 的 git 用户/邮箱）。
 
-发布：`git tag v0.0.2-alpha && git push origin v0.0.2-alpha`。
+发布：`git tag v0.0.3-alpha && git push origin v0.0.3-alpha`。
 
 ## 安全说明
 

@@ -1,6 +1,6 @@
 [package]
 name = "cpe-pocket"
-version = "0.0.2-alpha"
+version = "0.0.3-alpha"
 edition = "2021"
 license = "MIT"
 description = "Lightweight dark-mode web dashboard for Huawei/Brovi H153-381 5G CPE (Magisk on-demand ready)"
